@@ -2,20 +2,20 @@
 
 | Module | Verantwoordelijkheid |
 | --- | --- |
-| `src/data/scenario.js` | Scenario, tijdsbalans, raket-, contract- en faciliteitsdefinities. |
+| `src/data/` | Scenario, tijdsbalans, raket-, contract- en faciliteitsdefinities en grafische presets. |
 | `src/core/clock.js` | Spelminuten omzetten naar kalender en leesbare duur. |
-| `src/systems/operations.js` | Simulatiestatus, kasboek, voertuig en contracttransities. Draait ook in Node. |
-| `src/worlds/` | Aardse terreinfunctie en locaties in meters. Voorgedefinieerde vrije terreinen staan in `earthExpansionSites`. |
-| `src/rendering/` | Three.js-camera, kust, faciliteiten, Falcon-model en lanceeranimatie. |
-| `src/ui/` | HTML-dashboard, bediening, status en transacties. |
-| `src/saves/local.js` | Asynchrone opslagadapter, twee lokale slots, versie 1-validatie en JSON import/export. |
+| `src/systems/operations.js` | Kasboek, contractvereisten, productie, voorbereiding, countdown en missie-uitkomst. Draait ook in Node. |
+| `src/worlds/` | Regionale topografie, wegen, faciliteitsposities en onbebouwde uitbreidingslocaties op meterschaal. |
+| `src/rendering/` | Three.js-camera, lucht en water, industriële modellen, voertuigposes en lanceereffecten. |
+| `src/ui/` | Managementdashboard, bediening, regionale navigatie en cinematic modus. |
+| `src/saves/local.js` | Lokale autosave en checkpoint, JSON import/export, schemaversie 2 en migratie van v1. |
 | `src/main.js` | Verbindt de simulatieklok met invoer, rendering en autosave. |
 | `scripts/` | Statische build en lokale HTTP-server. Relatieve URL's ondersteunen GitHub Pages-projectpaden. |
 
-De simulatie beheert één object met stabiele voertuig-, contract- en missie-ID's. Spelbedragen zijn gehele USD, massa is kg en tijd is in spelminuten. De renderpositie van een actieve raket volgt uit de opgeslagen voortgang in animatieseconden. Voorbereiding, lancering, betaling en vervanging hebben expliciete transities. De opgeslagen seed bepaalt de kansuitkomst van latere vluchten.
+De simulatie beheert stabiele voertuig-, contract- en missie-ID's. Bedragen zijn gehele USD, massa is kg en tijd is in spelminuten. Countdown en ascent bewaren hun eigen animatietijd. Uitrollen, oprichten en tanken volgen uit de geboekte voorbereidingstijd. De geserialiseerde seed bepaalt kansuitkomsten. De opslagadapter kan later worden vervangen zonder de simulatie aan te passen.
 
-Faciliteiten koppelen simulatie-ID's aan vaste posities. Toekomstige uitbreiding op aarde kan vrije locaties automatisch toewijzen. Andere werelden kunnen hun eigen plaatsingsregels en terreinsamplers gebruiken. Voertuig- en contract-ID's bieden aanknopingspunten voor nieuwe generaties en vrachtmissies.
+Aardse faciliteits-ID's verwijzen naar locaties per complex. Dezelfde werelddata bevatten gereserveerde onbebouwde terreinen voor latere automatische plaatsing. Wegstroken volgen de hoogte van de gerenderde terreindriehoeken. Het terrein gebruikt tegels voor frustum-culling en herhaalde, gelicentieerde albedokaarten voor oppervlaktevariatie. [Terreinbronnen](assets/terrain/SOURCES.md)
 
-De adaptergrens houdt accounts en cloudopslag buiten de simulatie. Een toekomstige cloudadapter kan dezelfde opgeslagen toestand laden en bewaren. Een aparte onlinedienst kan scores uit specifieke simulatieresultaten afleiden zodra scoreregels zijn ontworpen.
+Begroeiing gebruikt instancing en afstandsdetails. Gebouwdetails worden per campus en materiaal gegroepeerd en op afstand verborgen. Low, Medium en High bepalen renderbuffer, schaduwen, kijkafstand, begroeiing, details en effecten. De renderer cachet lokale schaduwen en tekent bij pauze opnieuw als het beeld verandert. De lucht gebruikt kijkrichtingen en kan buiten het zichtbereik van de grond blijven.
 
-De modellen en texturen worden procedureel opgebouwd. Gebouwen worden gebundeld per materiaal, struiken gebruiken instancing en statische schaduwen worden gecachet. De lage stand beperkt pixelresolutie, begroeiing en rook en schakelt schaduwen uit.
+Bij volgen worden het camerastandpunt en het orbitdraaipunt met dezelfde voertuigverplaatsing opgeschoven. Rotatie en zoom blijven onder controle van de speler. Latere werelden kunnen eigen plaatsings- en transportmodules gebruiken.

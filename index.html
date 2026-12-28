@@ -36,22 +36,26 @@
       </header>
 
       <main class="workspace">
-        <section class="viewport" aria-label="Starbase ground complex">
+        <section class="viewport" aria-label="Gulf Range ground complexes">
           <div id="world"></div>
           <div class="view-header">
             <div class="view-title">
               <p>EARTH <span></span> GULF COAST</p>
-              <h1>Starbase</h1>
-              <div class="view-location">South Texas · Launch and integration site</div>
+              <h1 id="site-title">Coastal Launch Complex</h1>
+              <div class="view-location" id="site-description">LC-01 · Integration and launch</div>
             </div>
             <span class="view-status" id="view-status"><i></i><span id="pad-status">Pad available</span></span>
           </div>
+          <label class="site-nav">Camera location
+            <select id="site-view" aria-label="Camera location"></select>
+          </label>
           <div class="view-tools" role="group" aria-label="Camera">
-            <button type="button" data-action="follow" class="view-button" title="Follow launch" aria-label="Follow launch" aria-pressed="false" disabled><span data-icon="crosshair"></span></button>
+            <button type="button" data-action="follow" class="view-button" title="Toggle vehicle tracking" aria-label="Track vehicle" aria-pressed="false" disabled><span data-icon="crosshair"></span></button>
             <button type="button" data-action="overview" class="view-button" title="Reset camera" aria-label="Reset camera"><span data-icon="expand"></span></button>
+            <button type="button" data-action="cinematic" class="view-button" title="Cinematic mode (C or Esc to restore)" aria-label="Cinematic mode"><span data-icon="cinematic"></span></button>
           </div>
           <div class="view-footer">
-            <span><b>Drag</b> Orbit</span><span><b>Right drag</b> Pan</span><span><b>Scroll</b> Zoom</span>
+            <span><b>Drag</b> Orbit</span><span><b>Right drag</b> Pan</span><span><b>Scroll</b> Zoom</span><span><b>C</b> Hide HUD</span>
             <span id="view-mode" class="view-mode">SITE VIEW</span>
           </div>
           <p class="webgl-message" id="webgl-message" hidden>3D is unavailable. Enable WebGL 2 or open the game in a compatible desktop browser.</p>
@@ -67,7 +71,7 @@
           <section id="panel" class="panel" aria-label="Operations"></section>
           <div class="panel-footer">
             <span class="storage-status"><i></i><span id="storage-status">Local storage</span></span>
-            <span>v0.1.0</span>
+            <span>v0.2.0</span>
           </div>
         </aside>
       </main>

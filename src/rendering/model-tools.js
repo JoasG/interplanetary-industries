@@ -18,7 +18,9 @@ export function grainTexture(seed = 41, ribbed = false) {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const rib = ribbed ? [5, 12, 4, -28, -10, -5, 0, 0][x % 8] : 0;
-      const brightness = 223 + (noise() - 0.5) * 44 + rib;
+      const weather = 8 * Math.sin(x * Math.PI / 64) * Math.sin(y * Math.PI / 32) +
+        5 * Math.sin((x + y) * Math.PI / 16);
+      const brightness = 222 + (noise() - 0.5) * 45 + rib + weather * (ribbed ? .18 : .58);
       pixels.data.set([brightness, brightness, brightness, 255], (y * size + x) * 4);
     }
   }
@@ -36,13 +38,17 @@ export function makeMaterials() {
   const rib = grainTexture(33, true);
   const standard = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, ...options });
   return {
-    asphalt: standard(0x5d6161, { map: asphalt, roughness: 1 }),
+    asphalt: standard(0x535553, { map: asphalt, roughness: 1 }),
+    gravel: standard(0xa49b7f, { map: concrete, roughness: 1 }),
+    earth: standard(0x71694b, { map: concrete, roughness: 1 }),
+    turf: standard(0x666d4c, { map: concrete, roughness: 1 }),
+    roofWarm: standard(0xb4a995, { map: rib, metalness: .12 }),
     asphaltDark: standard(0x4d5659, { map: asphalt, roughness: 1 }),
     concrete: standard(0xb7b4a7, { map: concrete, roughness: 0.94 }),
     slab: standard(0x8c9798, { map: concrete }),
     zinc: standard(0xa6bac2, { map: rib, metalness: 0.26 }),
     roof: standard(0xb8c4c9, { map: rib, metalness: 0.23 }),
-    steel: standard(0x505e64, { metalness: 0.36 }),
+    steel: standard(0x485457, { metalness: 0.36 }),
     dark: standard(0x28373e, { metalness: 0.18 }),
     tank: standard(0xd2d5ce, { metalness: 0.28 }),
     silver: standard(0x9ca9aa, { metalness: 0.4 }),

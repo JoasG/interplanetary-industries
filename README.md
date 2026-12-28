@@ -1,6 +1,6 @@
-# Interplanetary Industries v0.1
+# Interplanetary Industries v0.2
 
-Singleplayer managementgame voor desktopbrowsers met WebGL 2. Beheer een vroege Falcon 9-lanceerbasis aan de kust van Texas.
+Singleplayer managementgame voor desktopbrowsers met WebGL 2. Beheer vroege Falcon 9-operaties in Gulf Range, een fictieve kustregio met drie industriële complexen.
 
 ## Starten
 
@@ -15,13 +15,13 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173/). Voor codewijzigingen kopieert `pn
 
 ## Spelen en testen
 
-1. Kies bij **Operations** een voorbereidingsplan en accepteer het contract.
-2. Gebruik **20×** totdat de klok automatisch pauzeert. Kies **Launch Falcon 9**.
-3. Volg de lancering en controleer de missie-uitkomst in **Operations** en de kasmutatie in **Activity log**.
-4. Bestel een nieuwe raket, versnel de klok tot assemblage klaar is en accepteer een volgend contract.
-5. Test bij **Saves** een handmatige checkpoint via **Save** en **Load** en een overdraagbare save via **Export JSON** en **Import JSON**. De browser opent aanwezige voortgang bij herladen in pauze. Autosaves en checkpoints horen bij dezelfde browser en site; gebruik JSON om te verhuizen.
+1. Kies bij **Operations** een contract en een beschikbaar voorbereidingsplan.
+2. Bekijk bij normale snelheid de uitrol, het oprichten en het tanken. Gebruik **20×** om sneller naar de lanceergereedheid te gaan. De klok pauzeert automatisch.
+3. Kies **Start countdown**. Draai of zoom rond de raket terwijl deze wordt gevolgd. Controleer de missie-uitkomst en de kasmutatie in **Activity log**.
+4. Kies **Manufacture Falcon 9**, versnel de klok tot de productie klaar is en accepteer een volgend contract.
+5. Gebruik **Saves** voor de handmatige checkpoint en JSON-export/import. v0.1-saves worden bij laden gemigreerd. Bij herladen staat de klok in pauze. Browseropslag hoort bij dezelfde browser en site; gebruik JSON om te verhuizen.
 
-Sleep om te draaien, sleep met de rechtermuisknop om te verplaatsen en scroll om te zoomen. **Spatie** pauzeert of hervat wanneer de focus buiten de bediening staat. **Facilities** zoomt in op de installatie. **Saves → Graphics → Low** verlaagt de grafische belasting.
+Sleep om te draaien, sleep met de rechtermuisknop om te verplaatsen en scroll om te zoomen. **Spatie** pauzeert of hervat wanneer de focus buiten de bediening staat. **Camera location** springt naar het regio-overzicht of een complex. **Facilities** zoomt in op een installatie. Met **C** verberg je de interface; herstel deze met **C** of **Escape**. Kies bij **Saves → Graphics** tussen Low, Medium en High.
 
 ```sh
 pnpm test

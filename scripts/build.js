@@ -13,6 +13,7 @@ await rm(new URL('dist/', root), { recursive: true, force: true });
 await Promise.all([
   copy('index.html', 'index.html'),
   copy('src/', 'src/'),
+  copy('assets/', 'assets/'),
   copy(three + 'LICENSE', 'vendor/three/LICENSE'),
   copy(three + 'build/three.module.js', 'vendor/three/three.module.js'),
   copy(three + 'build/three.core.js', 'vendor/three/three.core.js'),

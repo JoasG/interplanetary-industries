@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { falcon } from '../systems/operations.js';
-import { earthLayout, rocketBaseY } from '../worlds/earth-layout.js';
-import { cylinder, mesh, seeded } from './model-tools.js';
+import { earthLayout, launchRail } from '../worlds/earth-layout.js';
+import { bake, box, cylinder, member, mesh, seeded } from './model-tools.js';
 
 function livery() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 1536;
   const context = canvas.getContext('2d');
-  context.fillStyle = '#e6e5dc';
-  context.fillRect(0, 0, canvas.width, canvas.height);
+  const gradient = context.createLinearGradient(0, 0, 512, 0);
+  [0, .25, .5, .75, 1].forEach((value, i) => gradient.addColorStop(value, i % 2 ? '#f0eee3' : '#e5e6db'));
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 512, 1536);
   const random = seeded(701);
   for (let i = 0; i < 9800; i++) {
     context.fillStyle = random() > .5 ? '#767e7410' : '#f9f8ee38';
@@ -22,25 +24,29 @@ function livery() {
     context.fillStyle = '#fffdf1b0';
     context.fillRect(0, y + 2, 512, 1);
   }
+  context.fillStyle = '#344048';
+  context.fillRect(0, 107, 512, 24);
   for (const x of [70, 190, 315, 443]) {
     context.save();
-    context.translate(x, 756);
+    context.translate(x, 695);
     context.rotate(Math.PI / 2);
-    context.font = 'bold 47px Arial, sans-serif';
+    context.font = 'bold 51px Arial, sans-serif';
     context.fillStyle = '#233840';
     context.fillText('FALCON 9', 0, 0);
-    context.font = 'bold 27px Arial, sans-serif';
+    context.font = 'bold 24px Arial, sans-serif';
     context.fillStyle = '#2c5365';
-    context.fillText('INTERPLANETARY', 0, 30);
+    context.fillText('INTERPLANETARY', 0, 29);
     context.restore();
   }
-  for (const x of [62, 182, 308, 436]) {
-    context.fillStyle = '#21424f';
-    context.fillRect(x - 9, 172, 18, 30);
-    context.fillStyle = '#e8ede8';
-    context.fillRect(x - 5, 176, 10, 22);
-    context.fillStyle = '#21424f';
-    context.fillRect(x - 2, 174, 4, 25);
+  for (const x of [53, 181, 309, 437]) {
+    context.fillStyle = '#254554';
+    context.fillRect(x, 202, 25, 16);
+    context.fillStyle = '#ecece4';
+    context.fillRect(x + 2, 204, 21, 12);
+    context.fillStyle = '#af5045';
+    for (let y = 204; y < 216; y += 3) context.fillRect(x + 2, y, 21, 1);
+    context.fillStyle = '#254554';
+    context.fillRect(x + 2, 204, 9, 6);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -48,37 +54,76 @@ function livery() {
   return texture;
 }
 
-export function buildFalcon(scene) {
-  const group = new THREE.Group();
-  scene.add(group);
-  const radius = falcon.coreDiameterM / 2;
-  const fairing = falcon.fairingDiameterM / 2;
+export function buildFalcon(scene, m) {
+  const rocket = new THREE.Group();
+  scene.add(rocket);
+  const r = falcon.coreDiameterM / 2;
+  const skin = new THREE.MeshStandardMaterial({ map: livery(), roughness: .46, metalness: .12 });
+  const graphite = new THREE.MeshStandardMaterial({ color: 0x303738, roughness: .64, metalness: .24 });
+  const alloy = new THREE.MeshStandardMaterial({ color: 0x777d76, roughness: .53, metalness: .31 });
   const profile = [
-    [radius * .94, 1.15], [radius, 1.46], [radius, 44.15],
-    [radius * 1.03, 44.62], [fairing * .99, 46.40], [fairing, 47.15], [fairing, 50.03],
-    [fairing * .97, 50.89], [fairing * .87, 52.13], [fairing * .72, 53.26],
-    [fairing * .53, 54.11], [fairing * .32, 54.66], [.23, falcon.heightM - .04], [0, falcon.heightM],
+    [r * .94, 1.05], [r, 1.39], [r, 32.39], [r * 1.015, 32.42], [r * 1.014, 32.56],
+    [r, 32.65], [r, 41.9], [r * .95, 42.07], [r * .95, 42.73],
+    [r, 42.84], [r, 43.20], [r * .91, 44.06], [r * .77, 45.08],
+    [r * .57, 46.14], [r * .45, 46.65], [r * .31, 46.91], [.22, 46.99], [0, falcon.heightM],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const skin = new THREE.MeshStandardMaterial({ map: livery(), roughness: .48, metalness: .17 });
-  const graphite = new THREE.MeshStandardMaterial({ color: 0x333e3f, roughness: .62, metalness: .25 });
-  const alloy = new THREE.MeshStandardMaterial({ color: 0x686b63, roughness: .54, metalness: .31 });
-  const rim = new THREE.MeshStandardMaterial({ color: 0xa5aaa0, roughness: .61, metalness: .19 });
-  mesh(group, new THREE.LatheGeometry(profile, 56), skin, 0, 0, 0);
-  cylinder(group, graphite, radius * 1.005, radius * 1.005, .17, 0, 40.3, 0, 48);
-  for (const height of [2.26, 34.93, 43.8, 47.12]) {
-    const r = height > 46 ? fairing : radius;
-    cylinder(group, rim, r + .02, r + .02, .055, 0, height, 0, 40);
+  const skinGeometry = new THREE.LatheGeometry(profile, 60);
+  const position = skinGeometry.attributes.position;
+  const uv = skinGeometry.attributes.uv;
+  // LatheGeometry spaces V coordinates by profile point, so place markings by actual height.
+  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i) / falcon.heightM);
+  mesh(rocket, skinGeometry, skin, 0, 0, 0);
+  cylinder(rocket, graphite, r * 1.008, r * 1.008, .22, 0, 34.54, 0, 48);
+  for (const height of [2.26, 17.12, 31.05, 32.55, 37.94, 41.90, 43.13]) {
+    cylinder(rocket, m.silver, r + .02, r + .02, .033, 0, height, 0, 40);
   }
-  cylinder(group, alloy, radius, radius * .94, .42, 0, 1.2, 0, 44);
+  cylinder(rocket, alloy, r, r * .94, .46, 0, 1.17, 0, 44);
   for (const x of [-.97, 0, .97]) for (const z of [-.97, 0, .97]) {
-    cylinder(group, graphite, .19, .40, 1.05, x, .56, z, 14);
-    cylinder(group, alloy, .402, .403, .068, x, .071, z, 14);
+    cylinder(rocket, graphite, .20, .395, .92, x, .58, z, 17);
+    cylinder(rocket, alloy, .402, .403, .068, x, .14, z, 17);
+    cylinder(rocket, m.dark, .35, .35, .045, x, .124, z, 14);
   }
   for (const side of [-1, 1]) {
-    const cable = cylinder(group, rim, .059, .059, 29, side * (radius - .045), 16.77, .39, 8);
+    const cable = cylinder(rocket, m.silver, .066, .066, 29, side * (r - .044), 16.74, .41, 8);
     cable.castShadow = false;
+    box(rocket, m.steel, .16, 1.6, .18, side * r * .93, 40.3, .64, false);
   }
-  const pad = earthLayout.pad;
-  group.position.set(pad.x, rocketBaseY, pad.z);
-  return group;
+  bake(rocket);
+
+  const deck = new THREE.Group();
+  const arm = new THREE.Group();
+  scene.add(deck, arm);
+  box(deck, m.steel, 5.0, .49, 13.1, 0, .50, -2.35);
+  box(deck, m.silver, 4.32, .14, 12.35, 0, .81, -2.35);
+  for (let z = -7.7; z < 3.3; z += 1.85) for (const x of [-2.05, 2.05]) {
+    cylinder(deck, m.dark, .42, .42, .28, x, .43, z, 12).rotation.z = Math.PI / 2;
+  }
+  for (const x of [-1.23, 1.23]) {
+    box(arm, m.steel, .30, 39.1, .34, x, 20.25, -2.48);
+    box(arm, m.dark, .25, 39.1, .25, x, 20.25, -3.58);
+    for (let y = 1.15; y < 37; y += 2.95) {
+      member(arm, m.steel, [x, y, -2.49], [x, y + 2.95, -3.58], .13);
+      member(arm, m.steel, [x, y, -2.49], [x, y, -3.58], .17);
+    }
+    for (const y of [5.1, 15.8, 24.9, 34.7]) box(arm, m.steel, .37, .33, .77, x, y, -2.12);
+  }
+  for (let y = 1.5; y < 38; y += 3.04) {
+    member(arm, m.steel, [-1.23, y, -3.59], [1.23, y + 2.4, -3.59], .12);
+    member(arm, m.steel, [-1.23, y, -2.5], [1.23, y, -2.5], .16);
+  }
+  bake(deck);
+  bake(arm);
+
+  return {
+    rocket,
+    positionOnRail(pose) {
+      rocket.visible = pose.visible;
+      rocket.position.set(earthLayout.pad.x, launchRail.deckY, pose.railZ);
+      rocket.rotation.set(pose.tilt, 0, 0);
+      arm.visible = deck.visible = pose.visible || pose.railZ === launchRail.padZ;
+      arm.position.copy(rocket.position);
+      arm.rotation.x = pose.arm;
+      deck.position.set(earthLayout.pad.x, earthLayout.pad.y, pose.railZ);
+    },
+  };
 }

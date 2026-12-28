@@ -1,6 +1,9 @@
 import { calendar, duration } from '../core/clock.js';
-import { contract, facilities, scenario } from '../data/scenario.js';
-import { canAccept, canOrder, falcon, flightCode, isFinished } from '../systems/operations.js';
+import { contracts, defaultContractId, facilities, preparationPlans, scenario } from '../data/scenario.js';
+import { defaultGraphicsPreset, graphicsPresets } from '../data/graphics.js';
+import { complexes, earthLayout, region } from '../worlds/earth-layout.js';
+import { canAccept, canManufacture, falcon, flightCode, isFinished, isLaunchSequence, missionPlan,
+  preparationProgress, preparationStage } from '../systems/operations.js';
 
 const paths = {
   operations: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 16v-3m5 3V7m5 9v-6"/>',
@@ -9,6 +12,7 @@ const paths = {
   save: '<path d="M5 3h12l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2Zm2 0v6h10V3m-9 18v-7h8v7"/>',
   expand: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="2"/>',
   crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
+  cinematic: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18"/>',
   activity: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
 };
 
@@ -38,22 +42,25 @@ function progress(label, id) {
     <progress aria-label="${label}" data-live="${id}-progress" max="1" value="0"></progress></div>`;
 }
 
-function contractCard(state, checks) {
-  const plan = contract.checks[checks];
-  const reason = canAccept(state, checks);
-  return `<article class="card">
-    <div class="card-kicker"><span class="eyebrow">Available contract</span>${tag('LEO')}</div>
-    <h3>${contract.name}</h3>
-    <p>${contract.client}</p>
+function contractCard(state, offer, checks) {
+  const plan = missionPlan(offer.id, checks);
+  const reason = canAccept(state, checks, offer.id);
+  return `<div class="contract-list" role="group" aria-label="Available contracts">
+    ${Object.values(contracts).map(contract => `<button type="button" data-action="select-contract" data-contract="${contract.id}"
+      aria-pressed="${offer.id === contract.id}"><strong>${contract.name}</strong><span>${usd(contract.award)}</span></button>`).join('')}
+    </div><article class="card">
+    <h3>${offer.name}</h3>
+    <p>${offer.client}</p>
     ${stats([
-      ['Target orbit', contract.orbit],
-      ['Payload', `${massFormat.format(contract.massKg)} kg`],
-      ['Launch window', `${duration(contract.deadlineMinutes)} from acceptance`],
-      ['Payout on delivery', usd(contract.award), 'positive'],
+      ['Target orbit', offer.orbit],
+      ['Payload', `${massFormat.format(offer.massKg)} kg`],
+      ['Launch window', `${duration(offer.deadlineMinutes)} from acceptance`],
+      ['Payout on delivery', usd(offer.award), 'positive'],
     ])}
+    <p class="requirement">${offer.requirement}</p>
     <label class="field">Preparation plan
-      <select id="checks">${Object.entries(contract.checks).map(([id, option]) =>
-        `<option value="${id}" ${checks === id ? 'selected' : ''}>${option.label} · ${duration(option.minutes)}</option>`).join('')}</select>
+      <select id="checks">${offer.plans.map(id =>
+        `<option value="${id}" ${checks === id ? 'selected' : ''}>${preparationPlans[id].label} · ${duration(missionPlan(offer.id, id).minutes)}</option>`).join('')}</select>
     </label>
     ${primary('accept', `Accept contract · ${usd(plan.cost)}`, Boolean(reason))}
     <p class="action-detail">${reason || (state.nextFlight === 1 ? 'First on-time launch is guaranteed to deliver.' :
@@ -61,39 +68,46 @@ function contractCard(state, checks) {
   </article>`;
 }
 
-function orderButton(state) {
-  const reason = canOrder(state);
-  return primary('order', `Order Falcon 9 · ${usd(falcon.replacementCost)}`, Boolean(reason)) +
-    `<p class="action-detail">${reason || `${duration(falcon.assemblyMinutes)} assembly at HIF-01.`}</p>`;
+function manufactureButton(state) {
+  const reason = canManufacture(state);
+  return primary('manufacture', `Manufacture Falcon 9 · ${usd(falcon.manufacturingCost)}`, Boolean(reason)) +
+    `<p class="action-detail">${reason || `${duration(falcon.manufacturingMinutes)} in-house production at Bayline Works.`}</p>`;
 }
 
 function missionCard(state) {
   const { mission } = state;
+  const offer = contracts[mission.contractId];
   const phase = {
     preparing: ['Preparation', 'busy'],
     ready: ['Cleared', 'ready'],
+    countdown: ['Countdown', 'busy'],
     flight: ['In flight', 'busy'],
     success: ['Delivered', 'success'],
     failed: ['Failed', 'failed'],
   }[mission.phase];
   let content = '';
   if (mission.phase === 'preparing') {
-    content = `${progress('Pad preparation', 'prep')}<p class="action-detail">The clock pauses at launch readiness.</p>`;
+    content = `<p class="stage" data-live="prep-stage"></p>${progress('Pad preparation', 'prep')}
+      <p class="action-detail">The clock pauses at launch readiness.</p>`;
   } else if (mission.phase === 'ready') {
-    content = `${stats([['Launch window ends in', '<span data-live="window"></span>']])}${primary('launch', 'Launch Falcon 9')}
-      <p class="action-detail">Launch resumes the clock at normal speed.</p>`;
+    const tooLate = state.minutes + scenario.countdownMinutes > mission.deadlineAt;
+    content = `${stats([['Launch window ends in', '<span data-live="window"></span>']])}
+      ${primary('launch', 'Start countdown', tooLate)}
+      <p class="action-detail">${tooLate ? 'The window is too short to start the countdown.' : 'The countdown resumes the clock at normal speed.'}</p>`;
+  } else if (mission.phase === 'countdown') {
+    content = `<p class="countdown" data-live="countdown"></p>${progress('Terminal countdown', 'terminal')}`;
   } else if (mission.phase === 'flight') {
-    content = `${progress('Ascent', 'flight')}<p class="action-detail">Camera tracks the vehicle. Drag to take control.</p>`;
+    content = `${progress('Ascent', 'flight')}<p class="action-detail">Orbit and zoom while tracking. Use Track vehicle to detach.</p>`;
   } else {
-    content = stats([['Contract payment', usd(mission.phase === 'success' ? contract.award : 0), mission.phase === 'success' ? 'positive' : '']]);
-    if (state.vehicle?.status === 'assembly') content += progress('Vehicle assembly', 'assembly');
-    else if (!state.vehicle) content += orderButton(state);
-    else content += primary('next-offer', 'View next contract');
+    content = stats([['Contract payment', usd(mission.phase === 'success' ? offer.award : 0), mission.phase === 'success' ? 'positive' : '']]);
+    if (state.vehicle?.status === 'manufacturing') content += progress('Vehicle production', 'production');
+    else if (!state.vehicle) content += manufactureButton(state);
+    else content += primary('next-offer', 'View contracts');
   }
   return `<article class="card">
     <div class="card-kicker"><span class="eyebrow">${flightCode(mission.id)} · LC-01</span>${tag(...phase)}</div>
-    <h3>${contract.name}</h3>
-    <p ${isFinished(mission) ? 'data-mission-result' : ''}>${isFinished(mission) ? '' : contract.checks[mission.checks].label}</p>
+    <h3>${offer.name}</h3>
+    <p ${isFinished(mission) ? 'data-mission-result' : ''}>${isFinished(mission) ? '' : preparationPlans[mission.checks].label}</p>
     ${content}
   </article>`;
 }
@@ -102,25 +116,26 @@ function fleetCard(state) {
   const vehicle = state.vehicle;
   const [label, tone] = {
     ready: ['Flight-ready', 'ready'], assigned: ['Assigned', 'busy'],
-    assembly: ['In assembly', 'busy'], empty: ['Fleet empty', ''],
+    manufacturing: ['In production', 'busy'], empty: ['Fleet empty', ''],
   }[vehicle?.status || 'empty'];
   return `<article class="card">
-    <div class="card-kicker"><span class="eyebrow">${vehicle ? `Vehicle F9-${String(vehicle.id).padStart(3, '0')}` : 'Available for order'}</span>${tag(label, tone)}</div>
+    <div class="card-kicker"><span class="eyebrow">${vehicle ? `Vehicle F9-${String(vehicle.id).padStart(3, '0')}` : 'Manufacturing line available'}</span>${tag(label, tone)}</div>
     <h3>${falcon.name}</h3><p>${falcon.description}</p>
     ${stats([['Vehicle height', `${falcon.heightM} m`], ['Core diameter', `${falcon.coreDiameterM} m`],
       ['LEO payload capacity', `${massFormat.format(falcon.maxPayloadKg)} kg`]])}
-    ${vehicle?.status === 'assembly' ? progress('Vehicle assembly', 'assembly') : ''}
-    ${!vehicle ? orderButton(state) : ''}
+    ${vehicle?.status === 'manufacturing' ? progress('Vehicle production', 'production') : ''}
+    ${!vehicle ? manufactureButton(state) : ''}
   </article>`;
 }
 
 function facilityStatus(state, id) {
   const phase = state.mission?.phase;
   if (id === 'pad' && phase === 'flight') return ['Launch in progress', 'busy'];
-  if (id === 'pad' && phase === 'ready') return ['Cleared for launch', 'ready'];
-  if (id === 'pad' && phase === 'preparing') return ['Preparing vehicle', 'busy'];
+  if (id === 'pad' && phase === 'countdown') return ['Terminal countdown', 'busy'];
+  if (id === 'pad' && phase === 'ready') return ['Cleared for countdown', 'ready'];
+  if (id === 'pad' && phase === 'preparing') return [preparationStage(state), 'busy'];
   if (id === 'pad') return ['Pad available', 'ready'];
-  if (id === 'assembly' && state.vehicle?.status === 'assembly') return ['Assembly in progress', 'busy'];
+  if (id === 'factory' && state.vehicle?.status === 'manufacturing') return ['Production in progress', 'busy'];
   if (id === 'propellant' && phase === 'preparing') return ['Supporting preparation', 'busy'];
   return ['Available', 'ready'];
 }
@@ -135,7 +150,10 @@ export function createDashboard(actions) {
   const followButton = document.querySelector('[data-action="follow"]');
   for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
   let tab = 'operations';
-  let checks = 'standard';
+  let contractId = defaultContractId;
+  let checks = contracts[contractId].plans[0];
+  let location = 'coast';
+  let cinematic = false;
   let highlighted = '';
   let dismissed = 0;
   let previousState;
@@ -145,8 +163,30 @@ export function createDashboard(actions) {
   let toastTimer;
   let following = false;
   let canRenderWorld = true;
-  let quality = 'high';
+  let quality = defaultGraphicsPreset;
   let busy = false;
+  const sites = get('site-view');
+  sites.add(new Option('Region overview', 'region'));
+  for (const [id, complex] of Object.entries(complexes)) sites.add(new Option(complex.name, id));
+  sites.value = location;
+  sites.addEventListener('change', () => moveCamera(sites.value));
+
+  function moveCamera(id) {
+    location = earthLayout[id]?.complex ?? id;
+    const site = location === 'region' ? region : complexes[location];
+    sites.value = location;
+    write(get('site-title'), site.name);
+    write(get('site-description'), site.description);
+    actions.focus(id);
+    if (previousState) render(previousState);
+  }
+
+  function toggleCinematic() {
+    cinematic = !cinematic;
+    document.querySelector('.game').classList.toggle('cinematic', cinematic);
+    if (cinematic) document.activeElement?.blur();
+    else document.querySelector('[data-action="cinematic"]').focus({ preventScroll: true });
+  }
 
   function selectTab(next, facility = '') {
     if (tab !== next) panel.scrollTop = 0;
@@ -157,7 +197,9 @@ export function createDashboard(actions) {
 
   function showPanel(state) {
     const active = state.mission;
-    const key = [tab, checks, highlighted, dismissed, active?.id, active?.phase, state.cash,
+    const stage = active?.phase === 'preparing' && tab === 'facilities' ? preparationStage(state) : '';
+    const shortWindow = active?.phase === 'ready' && state.minutes + scenario.countdownMinutes > active.deadlineAt;
+    const key = [tab, contractId, checks, highlighted, dismissed, active?.id, active?.phase, stage, shortWindow, state.cash,
       state.vehicle?.id, state.vehicle?.status, quality, canRenderWorld].join('|');
     if (panelKey === key) return;
     panelKey = key;
@@ -169,19 +211,20 @@ export function createDashboard(actions) {
     const focusId = focus?.id;
     const focusAction = focus?.dataset.action;
     const focusFacility = focus?.dataset.facility;
+    const focusContract = focus?.dataset.contract;
     panel.setAttribute('aria-label', titles[tab]);
 
     if (tab === 'operations') {
       const replacementReady = active && state.vehicle?.status === 'ready' && state.vehicle.id !== active.vehicleId;
       const showMission = active && (!isFinished(active) || (dismissed !== active.id && !replacementReady));
       panel.innerHTML = heading('Mission control', 'Commercial launch operations') +
-        (showMission ? missionCard(state) : contractCard(state, checks));
+        (showMission ? missionCard(state) : contractCard(state, contracts[contractId], checks));
       const result = panel.querySelector('[data-mission-result]');
       if (result) result.textContent = active.result;
     } else if (tab === 'fleet') {
-      panel.innerHTML = heading('Vehicle fleet', 'Fleet readiness and replacement orders') + fleetCard(state);
+      panel.innerHTML = heading('Vehicle fleet', 'Fleet readiness and in-house production') + fleetCard(state);
     } else if (tab === 'facilities') {
-      panel.innerHTML = heading('Ground facilities', 'Starbase · Texas') +
+      panel.innerHTML = heading('Ground facilities', 'Gulf Range industrial corridor') +
         Object.entries(facilities).map(([id, facility]) => {
           const [text, tone] = facilityStatus(state, id);
           return `<article class="card facility-card" ${highlighted === id ? 'data-highlight' : ''}>
@@ -197,15 +240,15 @@ export function createDashboard(actions) {
           ${secondary('export', 'Export JSON')}${secondary('import', 'Import JSON')}</div>
         </article><article class="card"><h3>Graphics</h3>
         <label class="field">Scene quality<select id="quality">
-          <option value="high" ${quality === 'high' ? 'selected' : ''}>High</option>
-          <option value="low" ${quality === 'low' ? 'selected' : ''}>Low</option></select></label>
+          ${Object.entries(graphicsPresets).map(([id, preset]) =>
+            `<option value="${id}" ${quality === id ? 'selected' : ''}>${preset.label}</option>`).join('')}</select></label>
         </article><article class="card"><h3>New game</h3><div class="actions">
           <button type="button" class="danger" data-action="confirm-reset">Reset game</button></div></article>`;
     }
     liveFields = new Map([...panel.querySelectorAll('[data-live]')].map(element => [element.dataset.live, element]));
     if (focusId) get(focusId)?.focus({ preventScroll: true });
     else if (focusAction) [...panel.querySelectorAll('[data-action]')].find(element =>
-      element.dataset.action === focusAction && element.dataset.facility === focusFacility)?.focus({ preventScroll: true });
+      element.dataset.action === focusAction && element.dataset.facility === focusFacility && element.dataset.contract === focusContract)?.focus({ preventScroll: true });
   }
 
   const write = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
@@ -227,25 +270,33 @@ export function createDashboard(actions) {
     const inFlight = mission?.phase === 'flight';
     for (const speed of speeds) {
       speed.setAttribute('aria-pressed', Number(speed.dataset.speed) === state.speed);
-      speed.disabled = inFlight && Number(speed.dataset.speed) > 1;
+      speed.disabled = isLaunchSequence(mission) && Number(speed.dataset.speed) > 1;
     }
-    followButton.disabled = !inFlight || !canRenderWorld;
-    const [status, tone] = facilityStatus(state, 'pad');
+    followButton.disabled = !canRenderWorld || (!following && !['ready', 'assigned'].includes(state.vehicle?.status));
+    const [status, tone] = location === 'coast' ? facilityStatus(state, 'pad')
+      : location === 'works' ? facilityStatus(state, 'factory')
+        : location === 'range' ? ['Range operational', 'ready'] : ['3 complexes operational', 'ready'];
     get('view-status').classList.toggle('busy', tone === 'busy');
     write(get('pad-status'), status);
 
     if (mission?.phase === 'preparing') {
       const remaining = mission.readyAt - state.minutes;
-      liveProgress('prep', duration(remaining), 1 - remaining / contract.checks[mission.checks].minutes);
+      write(liveFields.get('prep-stage'), preparationStage(state));
+      liveProgress('prep', duration(remaining), preparationProgress(state));
     }
     if (mission?.phase === 'ready') write(liveFields.get('window'), duration(mission.deadlineAt - state.minutes));
+    if (mission?.phase === 'countdown') {
+      const remaining = Math.ceil(scenario.countdownSeconds - mission.countdownSeconds);
+      write(liveFields.get('countdown'), `T−${String(remaining).padStart(2, '0')}`);
+      liveProgress('terminal', `${remaining}s`, mission.countdownSeconds / scenario.countdownSeconds);
+    }
     if (inFlight) {
       const percent = mission.flightSeconds / scenario.flightSeconds;
       liveProgress('flight', `${Math.floor(percent * 100)}% · T+${Math.floor(percent * scenario.flightMinutes * 60)}s`, percent);
     }
-    if (state.vehicle?.status === 'assembly') {
+    if (state.vehicle?.status === 'manufacturing') {
       const remaining = state.vehicle.readyAt - state.minutes;
-      liveProgress('assembly', duration(remaining), 1 - remaining / falcon.assemblyMinutes);
+      liveProgress('production', duration(remaining), 1 - remaining / falcon.manufacturingMinutes);
     }
 
     if (latestActivity === state.activities[0]) return;
@@ -287,10 +338,17 @@ export function createDashboard(actions) {
     const { action, facility } = button.dataset;
     if (!action || busy) return;
     event.preventDefault();
-    if (action === 'home') { selectTab('operations'); actions.focus(); return; }
-    if (action === 'overview') { actions.focus(); return; }
+    if (action === 'home') { selectTab('operations'); moveCamera('coast'); return; }
+    if (action === 'overview') { moveCamera(location); return; }
+    if (action === 'cinematic') { toggleCinematic(); return; }
     if (action === 'follow') { actions.follow(!following); return; }
-    if (action === 'focus-site') { selectTab('facilities', facility); actions.focus(facility); return; }
+    if (action === 'focus-site') { selectTab('facilities', facility); moveCamera(facility); return; }
+    if (action === 'select-contract') {
+      contractId = button.dataset.contract;
+      if (!contracts[contractId].plans.includes(checks)) checks = contracts[contractId].plans[0];
+      render(previousState);
+      return;
+    }
     if (action === 'next-offer') { dismissed = previousState.mission?.id; render(previousState); return; }
     if (action === 'confirm-reset') {
       const dialog = get('reset-dialog');
@@ -301,7 +359,7 @@ export function createDashboard(actions) {
     if (action === 'import') { get('import-file').click(); return; }
     busy = true;
     try {
-      await actions[action]?.(checks);
+      await actions[action]?.(checks, contractId);
     } catch (error) {
       flash(error.message, true);
     } finally {
@@ -330,26 +388,37 @@ export function createDashboard(actions) {
     }
   });
   document.addEventListener('keydown', event => {
-    if (event.code !== 'Space' || event.repeat || get('reset-dialog').open ||
+    if (event.repeat || get('reset-dialog').open) return;
+    if ((cinematic && event.code === 'Escape') || (event.code === 'KeyC' && canRenderWorld &&
+      !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, select, textarea'))) {
+      event.preventDefault();
+      toggleCinematic();
+      return;
+    }
+    if (event.code !== 'Space' ||
       event.target.closest?.('button, a, input, select, textarea')) return;
     event.preventDefault();
     actions.speed(previousState.speed ? 0 : 1);
   });
 
   return {
-    render, flash, selectTab,
-    resetSelection() { dismissed = 0; checks = 'standard'; highlighted = ''; },
+    render, flash, selectTab, moveCamera,
+    resetSelection() { dismissed = 0; contractId = defaultContractId; checks = contracts[contractId].plans[0]; highlighted = ''; },
     setQuality(value) { quality = value; },
     setFollow(value) {
       following = value;
       followButton.setAttribute('aria-pressed', value);
-      write(get('view-mode'), value ? 'LAUNCH TRACKING' : 'SITE VIEW');
+      const site = location === 'region' ? region : complexes[location];
+      write(get('site-title'), value ? falcon.name : site.name);
+      write(get('site-description'), value ? 'Vehicle tracking · Orbit and zoom' : site.description);
+      write(get('view-mode'), value ? 'VEHICLE TRACKING' : 'SITE VIEW');
     },
     setNoWorld() {
       canRenderWorld = false;
       get('webgl-message').hidden = false;
       document.querySelector('[data-action="overview"]').disabled = true;
-      followButton.disabled = true;
+      followButton.disabled = sites.disabled = true;
+      document.querySelector('[data-action="cinematic"]').disabled = true;
       if (previousState) render(previousState);
     },
     storage(text, error = false) {

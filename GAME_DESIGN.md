@@ -1,6 +1,6 @@
 # Interplanetary Industries — Game Design Document
 
-**Versie:** 0.2 · 28 december 2026  
+**Versie:** 0.3 · ontwerpbesluiten voor gameversie v0.2  
 **Status:** concept / levend ontwerpdocument  
 **Werktitel:** Interplanetary Industries (nog niet definitief)  
 **Doelplatform:** desktopbrowser, Three.js, GitHub Pages
@@ -56,11 +56,23 @@ De economie moet de speler laten kiezen tussen korte-termijninkomsten en lange-t
 
 ### Aarde
 
-De speler begint met een kleine operationele basis: een vroege tweetrapsraket op het niveau van Falcon 9 v1.0, beperkte productiecapaciteit, een geschikt lanceerplatform en startkapitaal. De initiële raket is niet operationeel herbruikbaar. De basis groeit visueel mee met de economische keuzes van de speler.
+De speler begint met een vroege, expendable Falcon 9 v1.0, eigen productiecapaciteit, een lanceerplatform en startkapitaal. Alle startfaciliteiten passen bij dat tijdperk.
+
+**Gulf Range** is één fictieve kustregio. Een doorgaande, gebogen hoofdweg en toegangswegen verbinden de complexen over enkele kilometers. Kustduinen, zand, gras, getijdengeulen en wetlands bepalen waar terreinen en routes liggen. De complexen hebben elk een eigen bouwrichting en onbebouwde uitbreidingsruimte.
+
+| Complex | Startfunctie en inrichting | Inspiratie |
+| --- | --- | --- |
+| Coastal Launch Complex | Platform aan zee, brandstofopslag, horizontale integratiehangar, railtraject, transporter erector en ondersteunende infrastructuur | Vroeg SLC-40 en het landschap van Boca Chica |
+| Bayline Works | Productie- en assemblagehallen, laadterrein, werkplaatsen en parkeren, verder landinwaarts | Hawthorne |
+| Palmetto Engine Range | Afgelegen Merlin-teststand, werkplaats en bedieningsgebouw | McGregor |
+
+Boca Chica en Massey's geven richting aan de latere groei. Cryogene en structurele testlocaties, Raptor-testbanken, Mega Bays en Starship-torens komen pas met toepasselijke technologie. De testlocatie is in v0.2 zichtbaar. Een afzonderlijke testmanagementlus volgt later.
+
+Bronnen voor de historische en landschappelijke richting staan bij het vroege [SLC-40-project](https://www.spacex.com/launches/falcon9demo), de beschrijving van [horizontale integratie](https://www.nasa.gov/wp-content/uploads/2015/06/694074main_spacexcrs-1presskit.pdf#page=5) en de [kustlocatie en wetlands](https://www.faa.gov/space/stakeholder_engagement/spacex_starship/operations).
 
 De aarde is nadrukkelijk geen citybuilder. De speler kiest **wat** wordt uitgebreid en wanneer (bijvoorbeeld een extra motortestfaciliteit, fabriek of lanceertoren), maar bepaalt niet de exacte bouwlocatie. Het spel selecteert automatisch een geschikte positie en oriëntatie, rekening houdend met bereikbaarheid, beschikbare ruimte, terrein en de operationele functie. Voor de eerste implementatie worden zorgvuldig ontworpen uitbreidingslocaties gebruikt; later kan een complex automatisch verder groeien. Bij voldoende voortgang kunnen gebouwen, wegen en bijbehorende infrastructuur organisch aan het terrein worden toegevoegd.
 
-De aarde moet als een echte levende industriële locatie aanvoelen, niet als een verzameling losstaande modellen op een vlakke bouwplaat. De referentieafbeelding van de speler (zie §9) is richtinggevend voor het kustlandschap, de grote assemblagehallen, tank farms, lanceertorens, wegen en schaal van het complex.
+De aarde moet als een echte levende industriële locatie aanvoelen, niet als een verzameling losstaande modellen op een vlakke bouwplaat. De referentieafbeelding van de speler (zie §9) is richtinggevend voor het kustlandschap, de werkhallen, tank farms, wegen en de schaal van het complex. De aanwezige installaties volgen het technologische tijdperk.
 
 ### Mars
 
@@ -134,6 +146,8 @@ Geen klikbare losse tank-/motorconstructie, geen volledig vrij onderdeelontwerp 
 ### Missies en betrouwbaarheid
 
 Een launch vereist een beschikbaar geschikt voertuig, beschikbare infrastructuur, een payload binnen de voertuig- en missiegrenzen, voldoende stuwstoffen en een geldig missieplan. Het systeem simuleert voorbereiding, uitvoering, uitkomst en eventuele herwinning. Een mislukking kan financiële en planningsgevolgen hebben, maar levert bij tests technische inzichten op.
+
+In v0.2 kiest de speler uit minstens drie commerciële of publieke lanceringen met verschillende ladingmassa's, betalingen, deadlines en voorbereidingsvereisten. De speler produceert Falcon 9 zelf tegen configureerbare tijd en kosten. Per missie zijn uitrollen, oprichten, tanken, aftellen en opstijgen zichtbaar. De klok pauzeert wanneer het platform is vrijgegeven en draait op normale snelheid tijdens countdown en ascent.
 
 Betrouwbaarheid is afhankelijk van de volwassenheid van technologie, tests, inspectie en onderhoud; geen willekeurige straf zonder verband met beslissingen. Na een vlucht komen herbruikbare voertuigen niet direct automatisch weer terug in de beschikbare vloot.
 
@@ -223,7 +237,7 @@ Kolonisten, habitats en levensondersteuning zijn mogelijk latere gameplay. De ke
 
 Voorstel: doorlopende gesimuleerde kalender, met pauze en meerdere tijdssnelheden. De speler kan lange projecten versnellen; bij belangrijke meldingen kan het spel pauzeren of vertragen. Exacte snelheden en de verhouding tussen echte speeltijd en simulatietijd worden getest.
 
-De 3D-camera is vrij draaibaar en zoombaar, met duidelijke selectie van faciliteiten. Aarde toont vooral overzicht en status zonder plaatsingsgereedschap; Mars biedt vrije plaatsing en verbindingsgereedschap; de maan krijgt een tussenvorm. Een managementinterface geeft toegang tot:
+De 3D-camera kan van regio-overzicht naar voertuig- en gebouwclose-up. Spelers springen tussen complexen en kunnen vrij draaien, zoomen en verplaatsen. Bij volgen blijft het voertuig het bewegende draaipunt, ook tijdens draaien en zoomen. Een bewuste ontkoppeling of keuze voor een ander cameradoel beëindigt volgen. In cinematic modus kan de speler de volledige interface verbergen en met C of Escape herstellen. Aarde toont vooral overzicht en status zonder plaatsingsgereedschap; Mars biedt vrije plaatsing en verbindingsgereedschap; de maan krijgt een tussenvorm. Een managementinterface geeft toegang tot:
 
 - Bedrijfsdashboard (kas, kasstroom, opdrachten, meldingen, datum).
 - Research en voertuigprogramma's (tests, mijlpalen, capaciteit).
@@ -232,14 +246,14 @@ De 3D-camera is vrij draaibaar en zoombaar, met duidelijke selectie van facilite
 - Satellietnetwerk (dekking, capaciteit, abonnementen, onderhoud).
 - Marsbouw en resource-/energiebalans.
 
-Visuele richting: realistische industriële sfeer, proportioneel geloofwaardige raketten en gebouwen, een duidelijke professionele interface en een schaalbare 3D-wereld. Geen exacte kopie van een bestaande game-interface. De game kan bij verminderde grafische instellingen nog goed leesbaar en speelbaar blijven.
+Visuele richting: realistische industriële sfeer, proportioneel geloofwaardige raketten en gebouwen, een duidelijke professionele interface en een schaalbare 3D-wereld. Geen exacte kopie van een bestaande game-interface. Low, Medium en High regelen resolutie, schaduwen, zichtafstand, begroeiing, effectdichtheid en afstandsdetails. High gebruikt supersampling. Een toekomstige Ultra-stand kan aansluiten op dezelfde presetstructuur.
 
 ### Visuele referentie — aarde
 
 De lokale referentieafbeelding `STARBASE_REFERENCE.webp` is toegevoegd op 28 december 2026. De afbeelding is een stijl- en sfeerreferentie, geen exacte blauwdruk van Starbase of een verplichte kopie van de afgebeelde lay-out.
 
 - Gedetailleerd, geloofwaardig kustlandschap met zee, zand, waterpartijen en natuurlijke begroeiing; niet een vlak, generiek grondvlak.
-- Industriële metalen assemblagehallen, hoge lanceertorens, tank farms en infrastructuur met realistische onderlinge schaalverhoudingen.
+- Industriële metalen assemblagehallen, tank farms en tijdperkgebonden lanceerinfrastructuur met geloofwaardige schaalverhoudingen.
 - Asfalt, beton, voertuigen, parkeerterreinen en getraceerde wegen als visuele tekenen van een actief bedrijf.
 - Natuurlijke daglichtkleuren, geloofwaardige schaduwen, atmosferisch perspectief en het perspectief van een luchtfoto bij uitzoomen.
 - De dynamische wereld toont uitbreiding, raketten en activiteiten op het terrein; hoge visuele kwaliteit nastreven zonder browserprestaties op te offeren. Details worden stapsgewijs toegevoegd.
@@ -295,7 +309,7 @@ Deze roadmap scheidt het speelbare fundament van optionele uitbreidingen. Elke m
 | Mijlpaal | Inhoud | Klaar wanneer |
 |---|---|---|
 | 0.1 — Aards prototype | Three.js-scène, camera, tijd, kas, vroege raket, één faciliteit, één contract en lancering, lokale save | Een speler kan een contract kiezen, een raket voorbereiden/lanceren, geld ontvangen en de voortgang herladen |
-| 0.2 — Operationele onderneming | Productie, meerdere faciliteiten, voorraad/vloot, capaciteitsknelpunten en contracten | Uitbreiding heeft controleerbare kosten en verbetert meetbaar de gekozen capaciteit |
+| 0.2 — Regionale operatie | Samenhangende kustregio, herkenbare vroege Falcon-infrastructuur, eigen productie, drie contracten, zichtbare lanceervoorbereiding en verbeterde camera | De speler kan tussen complexen navigeren, een raket produceren, een contract kiezen en de missie volgen |
 | 0.3 — Ontwikkeling | Testprogramma's, motorfamilies, prototypevluchten, betrouwbaarheid, hergebruik en nieuwe voertuigen | Speler doorloopt een ontwikkelingsprogramma en kiest welke faciliteiten eerst nodig zijn |
 | 0.4 — Satellietnetwerk | Productie, lanceringen, dekking, omzet, kosten en vervanging | Een netwerk kan echte operationele kosten en terugkerende inkomsten genereren |
 | 0.5 — Interplanetair transport | Starship-achtige voertuigen, cargo manifest, tankermissies en transportkalender | Een geschikte vrachtmissie kan volgens beperkingen worden gepland en geleverd |
@@ -305,18 +319,11 @@ Deze roadmap scheidt het speelbare fundament van optionele uitbreidingen. Elke m
 | Later — online | Accounts, cloud saves en eventueel leaderboard | Optioneel, met lokale saves behouden en passende toegangsregels |
 | Mogelijke toekomst | Terraforming, grotere industriële regio's, bemanning en geavanceerdere technologie | Alleen na een afzonderlijk haalbaarheidsontwerp |
 
-## 12. Eerstvolgende ontwikkeltaak
+## 12. Playtest v0.2
 
-Een kleine maar echte speelbare verticale doorsnede op aarde maken. Geen volledig zonnestelsel, geen werkende Marsfabriek en geen online systeem nodig om deze stap te testen.
+De playtest van v0.1 gaf de game 5/10. Schaal, FPS, laadtijd en stabiliteit waren de sterkste onderdelen. Landschap, zee, begroeiing, belichting en gebouwen kregen elk 1/5. De prioriteit voor v0.2 is daarom de wereld. De zijpanelen en de bestaande managementcyclus blijven het uitgangspunt.
 
-1. 3D-lanceercomplex met een herkenbare vroege Falcon 9-achtige raket, eigen modelassets en vrij bedienbare overzichtscamera.
-2. Simulatiesysteem dat de dag/kalender laat voortgaan en pauze ondersteunt.
-3. Bedrijfskas, één contract, één rakettype en beschikbare lanceercapaciteit.
-4. Productie of voorbereiding, lanceerbeslissing, korte 3D-animatie en missie-uitkomst.
-5. Betaling of kostenboeking met duidelijk resultaat in het dashboard.
-6. Lokaal opslaan, laden en resetten.
-
-Een eenvoudige missie moet end-to-end werken voordat grote aantallen raketten, visuele effecten en gebouwen worden toegevoegd. Dit eerste prototype dient om te beoordelen of het management en de uitstraling goed aanvoelen. Het is geen definitieve beperking van de game.
+Beoordeel in v0.2 de samenhang van de regio, historische uitstraling, leesbaarheid op de drie grafische standen en het cameragedrag tijdens een volledige missie. Vergelijk ook voorbereidingstijd, contractkeuze en productiekosten. Deze playtest gaat vooraf aan publicatie en een volgende mijlpaal.
 
 ## 13. Open ontwerpbeslissingen
 
@@ -327,7 +334,7 @@ Een eenvoudige missie moet end-to-end werken voordat grote aantallen raketten, v
 | Beginjaar en kapitaal | Historisch vroege Falcon 9-generatie; exacte datum en bedragen open |
 | Tijdschaal | Pauze en versnelling; exacte verhouding te balanceren |
 | Contracten en markt | Hoeveel externe vraag en concurrentie worden gesimuleerd? |
-| Aarde-indeling | Automatische plaatsing bevestigd; exacte indeling, groeimethode en eventuele meerdere locaties nog te bepalen |
+| Aarde-indeling | Drie vaste startcomplexen in Gulf Range; automatische toewijzing van uitbreidingen volgt |
 | Mars-terrein | Gridloze vrije bouw bevestigd; exacte schaal, verkenning, grondstofkaart en maximale hellingen nog te bepalen |
 | Maanbouw | Tussenvorm bevestigd; verdeling tussen vrije hoofdplaatsing en automatische ondersteunende bouw nog te bepalen |
 | Technologische voortgang | Exacte voertuigvarianten, voorwaarden en balans via onderzoek vastleggen |
@@ -341,6 +348,8 @@ Een eenvoudige missie moet end-to-end werken voordat grote aantallen raketten, v
 
 **Door speler bevestigd:** hoge mate van realisme; beginnen bij een niet-herbruikbare Falcon 9-achtige generatie; herkenbare SpaceX-raketten ontwikkelen via management, niet handmatig ontwerpen; 3D-aarde met automatische plaatsing van alle gebouwen en veel faciliteits-/programmamanagement; aardegraphics geïnspireerd op de aangeleverde industriële kustcomplexafbeelding; vrije, gridloze bouw op Mars bepaald door terrein en grondstoffen; maan als tussenvorm; industriële focus; geen realtime multiplayer; later mogelijk leaderboard; eerst singleplayer met lokale opslag; Starlink-inkomsten en maanindustrie zijn gewenste uitbreidingsrichtingen; terraforming eventueel later.
 
-**Ontwerpvoorstellen in deze versie:** werktitel, precieze faciliteiten en ontwikkelingsmijlpalen, economische simulatie, voorbeeldketens, UI-structuur, modulaire projectstructuur en de volgorde van de roadmap. Deze zijn aanpasbaar na speltests en overleg. Er is nog geen gamecode geschreven en er zijn geen technische specificaties of economische balanswaarden uitgebreid geverifieerd.
+**Bevestigd voor v0.2:** één natuurlijke kustregio met een hoofdweg en drie afzonderlijke complexen, tijdperkgebonden Falcon 9 v1.0-faciliteiten, onbebouwde groeiruimte, vrije voertuigtracking, cinematic modus, drie grafische presets, eigen productie, minimaal drie contracten en zichtbare lanceervoorbereiding. Publicatie volgt na beoordeling door de designer.
+
+**Ontwerpvoorstellen in deze versie:** werktitel, precieze faciliteiten en ontwikkelingsmijlpalen, economische simulatie, voorbeeldketens, UI-structuur, modulaire projectstructuur en de volgorde van de roadmap. Deze zijn aanpasbaar na speltests en overleg. De prototypewaarden voor tijd, kosten, contracten en capaciteit blijven voorlopig.
 
 Bij verandering van een centrale ontwerpkeuze deze sectie en de relevante hoofdstukken aanpassen, zodat document en implementatie consistent blijven.

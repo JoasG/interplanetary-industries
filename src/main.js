@@ -1,5 +1,6 @@
+import { defaultGraphicsPreset, graphicsPresets } from './data/graphics.js';
 import { scenario } from './data/scenario.js';
-import { advance, acceptContract, createGame, launch, orderVehicle, setSpeed } from './systems/operations.js';
+import { advance, acceptContract, createGame, launch, manufactureVehicle, setSpeed } from './systems/operations.js';
 import { localSaves, saveFiles } from './saves/local.js';
 import { createDashboard } from './ui/dashboard.js';
 import { createEarthView } from './rendering/earth-view.js';
@@ -14,7 +15,7 @@ const files = saveFiles();
 const graphicsKey = 'interplanetary-industries.graphics';
 let state = createGame();
 let view;
-let quality = 'high';
+let quality = defaultGraphicsPreset;
 let dirty = false;
 let allowAutosave = true;
 let lastSaved = performance.now();
@@ -40,8 +41,9 @@ async function switchGame(next, reset = false) {
   dirty = false;
   lastSaved = performance.now();
   dashboard.resetSelection();
+  dashboard.render(state);
   dashboard.selectTab('operations');
-  view?.focus();
+  dashboard.moveCamera('coast');
   dashboard.storage('Autosaved locally');
 }
 
@@ -62,12 +64,12 @@ const dashboard = createDashboard({
   },
   follow(value) { view?.setFollow(value); },
   focus(id) { view?.focus(id); },
-  accept(checks) {
-    operate(() => acceptContract(state, checks), state.speed ? 'Launch preparation started.' : 'Contract accepted. Resume time to prepare the vehicle.');
+  accept(checks, contractId) {
+    operate(() => acceptContract(state, checks, contractId), state.speed ? 'Launch preparation started.' : 'Contract accepted. Resume time to prepare the vehicle.');
   },
   launch() { operate(() => launch(state)); },
-  order() {
-    operate(() => orderVehicle(state), state.speed ? 'Replacement vehicle ordered.' : 'Replacement ordered. Resume time to begin assembly.');
+  manufacture() {
+    operate(() => manufactureVehicle(state), state.speed ? 'Vehicle production started.' : 'Production scheduled. Resume time to begin manufacturing.');
   },
   async save() {
     await saves.save(state, 'manual');
@@ -113,8 +115,9 @@ try {
     state = saved;
     dashboard.storage('Local save loaded');
   }
-  if (storage.getItem(graphicsKey) === 'low') {
-    quality = 'low';
+  const savedQuality = storage.getItem(graphicsKey);
+  if (Object.hasOwn(graphicsPresets, savedQuality)) {
+    quality = savedQuality;
     dashboard.setQuality(quality);
   }
 } catch (error) {
@@ -125,10 +128,9 @@ try {
 
 try {
   view = createEarthView(document.getElementById('world'),
-    id => dashboard.selectTab('facilities', id), active => dashboard.setFollow(active));
-  if (quality === 'low') view.setQuality(quality);
+    id => dashboard.selectTab('facilities', id), active => dashboard.setFollow(active), quality);
 } catch (error) {
-  console.error('Unable to initialize the Starbase 3D view.', error);
+  console.error('Unable to initialize the Gulf Range 3D view.', error);
   dashboard.setNoWorld();
 }
 dashboard.render(state);

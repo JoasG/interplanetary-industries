@@ -1,16 +1,11 @@
 import * as THREE from 'three';
 import { scenario } from '../data/scenario.js';
-import { earthLayout, rocketBaseY } from '../worlds/earth-layout.js';
+import { earthLayout, launchRail } from '../worlds/earth-layout.js';
+import { ascent } from './launch-motion.js';
 import { seeded } from './model-tools.js';
 
-export function ascent(seconds, target = new THREE.Vector3()) {
-  const p = THREE.MathUtils.clamp((seconds - .65) / (scenario.flightSeconds - .65), 0, 1);
-  const y = 33 * p + 780 * p ** 2.45;
-  return target.set(earthLayout.pad.x + 82 * p ** 2.5, rocketBaseY + y, earthLayout.pad.z - 570 * p ** 2.9);
-}
-
 export function makeLiftoff(scene, rocket) {
-  const count = 310;
+  const count = 430;
   const random = seeded(448);
   const particles = Array.from({ length: count }, (_, i) => ({
     delay: i / count, radial: random(), angle: random() * Math.PI * 2,
@@ -48,7 +43,7 @@ export function makeLiftoff(scene, rocket) {
       void main() {
         vec2 p = gl_PointCoord * 2.0 - 1.0;
         float falloff = max(0.0, 1.0 - dot(p, p));
-        gl_FragColor = vec4(vShade * (1.0 + .14 * p.y), falloff * falloff * vAlpha);
+        gl_FragColor = vec4(vShade * (1.0 + .26 * p.y), falloff * falloff * vAlpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -62,7 +57,7 @@ export function makeLiftoff(scene, rocket) {
   const plume = new THREE.Group();
   rocket.add(plume);
   for (const [width, length, color, opacity] of [
-    [1.32, 12.5, 0xe96726, .79], [.95, 10.1, 0xffb747, .92], [.68, 6.7, 0xffecd0, 1],
+    [1.52, 17.5, 0xee742c, .73], [1.12, 13.7, 0xffb747, .92], [.77, 8.1, 0xfff0d7, 1],
   ]) {
     const shape = [[0, -length], [width * .34, -length * .85],
       [width * .83, -length * .61], [width, -length * .33], [width * .68, 0],
@@ -73,37 +68,61 @@ export function makeLiftoff(scene, rocket) {
   }
 
   const source = new THREE.Vector3();
+  const glow = new THREE.PointLight(0xffae51, 35, 22, 2);
+  glow.position.y = -1.6;
+  plume.add(glow);
+  const vent = new THREE.Vector3(earthLayout.pad.x + 1.85, launchRail.deckY + 32, earthLayout.pad.z);
+  let stamp = '';
+
   return {
     resize(height) { smoke.material.uniforms.viewport.value = height; },
 
-    update(seconds, lowQuality) {
-      plume.visible = seconds !== null;
-      smoke.visible = seconds !== null;
-      if (seconds === null) return;
-      const amount = lowQuality ? 135 : count;
+    update(seconds, vapor, time, maxParticles) {
+      const burning = seconds !== null;
+      const key = `${seconds}|${vapor ? time : 0}|${maxParticles}`;
+      if (key === stamp) return;
+      stamp = key;
+      plume.visible = burning;
+      smoke.visible = burning || vapor > .02;
+      if (!smoke.visible) return;
+      const amount = burning ? maxParticles : Math.floor(maxParticles * .35);
       geometry.setDrawRange(0, amount);
-      plume.scale.set(1 + .11 * Math.sin(seconds * 49), .46 + .55 * Math.min(seconds, 1) + .13 * Math.sin(seconds * 29), 1);
-      const age = Math.min(seconds, 13);
+      if (burning) plume.scale.set(1 + .095 * Math.sin(seconds * 49),
+        .34 + .73 * Math.min(seconds, 1.1) + .13 * Math.sin(seconds * 29), 1);
+      const age = seconds ?? time;
+
       for (let i = 0; i < amount; i++) {
         const particle = particles[Math.floor(i * count / amount)];
         const j = i * 3;
-        const ground = i < amount * .51;
-        const birth = ground ? particle.delay * 4.1 : particle.delay * scenario.flightSeconds;
+        if (!burning) {
+          const cycle = (time * .38 + particle.delay * 3) % 1;
+          const rootY = i < amount * .64 ? vent.y : launchRail.deckY + .8;
+          positions[j] = vent.x + cycle * 9.5 + particle.breeze * (1 + cycle * 5);
+          positions[j + 1] = rootY - cycle * 3.1 + Math.cos(particle.angle) * (cycle * 1.3);
+          positions[j + 2] = vent.z + Math.sin(particle.angle) * cycle * 4.1;
+          sizes[i] = 2.8 + cycle * 4.1;
+          alphas[i] = Math.sin(cycle * Math.PI) * .086 * vapor;
+          shades[j] = .68; shades[j + 1] = .71; shades[j + 2] = .73;
+          continue;
+        }
+        const ground = i % 3 !== 2;
+        const birth = particle.radial * (ground ? 5.8 : scenario.flightSeconds * .91);
         const lifetime = age - birth;
+
         if (lifetime < 0 || lifetime > 9) {
           alphas[i] = 0;
           sizes[i] = 0;
           continue;
         }
         ascent(ground ? 0 : birth, source);
-        const spread = ground ? lifetime * 7.1 + 1 : lifetime * 2.9;
+        const spread = ground ? lifetime * 9.9 + 1.1 : lifetime * 1.8;
         const radial = spread * (.28 + particle.radial * .85);
         positions[j] = source.x + Math.cos(particle.angle) * radial + lifetime * 2.7;
-        positions[j + 1] = ground ? 2.6 + lifetime * (1.2 + particle.radial * 2.1)
+        positions[j + 1] = ground ? earthLayout.pad.y + 1.9 + lifetime * (.91 + particle.radial * 1.73)
           : Math.max(2.4, source.y - 7 - lifetime * (3.3 - particle.radial));
-        positions[j + 2] = source.z + Math.sin(particle.angle) * radial + lifetime * 1.5;
+        positions[j + 2] = source.z + Math.sin(particle.angle) * radial + lifetime * (ground ? -3.6 : 1.1);
         sizes[i] = (ground ? 7 : 3.4) + lifetime * (ground ? 4.9 : 2.3) + particle.radial * 7;
-        alphas[i] = Math.min(1, lifetime * 4) * (1 - lifetime / 9) ** 2 * (ground ? .29 : .25);
+        alphas[i] = Math.min(1, lifetime * 4) * (1 - lifetime / 9) ** 2 * (ground ? .45 : .31);
         shades[j] = particle.brightness + (ground ? .095 : 0);
         shades[j + 1] = particle.brightness + .02;
         shades[j + 2] = particle.brightness - (ground ? .054 : .005);

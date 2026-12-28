@@ -413,3 +413,60 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
   .view-footer { flex-wrap: wrap; }
   .activity { min-height: 140px; padding-left: 13px; padding-right: 13px; }
 }
+
+.view-title h1 { font-size: clamp(24px, 2.85vw, 45px); }
+.viewport::after {
+  background: linear-gradient(180deg, #10263487, #14263424 13%, transparent 32%, transparent 76%, #11212838 87%, #101b25b3);
+}
+.site-nav {
+  position: absolute;
+  z-index: 2;
+  left: 26px;
+  bottom: 46px;
+  display: grid;
+  gap: 5px;
+  color: #e4eef0;
+  text-shadow: 0 1px 5px #091c20;
+  font: 10px var(--mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.site-nav select {
+  max-width: min(230px, 42vw);
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid #8199a073;
+  border-radius: 4px;
+  background: #14232be8;
+  color: var(--text);
+  font: 600 12px "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0;
+}
+.contract-list { display: grid; gap: 4px; margin: -4px 0 11px; }
+.contract-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  text-align: left;
+  gap: 7px;
+  width: 100%;
+  border-radius: 4px;
+  padding: 6px 8px;
+  min-height: 30px;
+  background: #14212a;
+  border: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+.contract-list button span { font: 10px var(--mono); white-space: nowrap; }
+.contract-list button:hover, .contract-list button[aria-pressed="true"] { color: var(--accent); border-color: #487473; background: #1d383c; }
+.card .requirement { color: var(--amber); font-size: 11px; }
+.card .stage { color: var(--amber); margin-top: 12px; }
+.card .countdown { margin-top: 12px; color: var(--amber); font: 25px var(--mono); }
+.game.cinematic { display: block; min-height: 0; height: 100dvh; }
+.game.cinematic .workspace { display: block; height: 100%; }
+.game.cinematic .viewport { height: 100%; min-height: 0; }
+.game.cinematic .topbar, .game.cinematic .management, .game.cinematic .activity,
+.game.cinematic .view-header, .game.cinematic .site-nav, .game.cinematic .view-tools,
+.game.cinematic .view-footer, .game.cinematic .toast, .game.cinematic .viewport::after { display: none; }
+@media (max-width: 920px) { .site-nav { left: 15px; } }
