@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101a22">
+    <link rel="stylesheet" href="./src/ui/styles.css">
+    <script type="importmap">
+      {"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}
+    </script>
+    <title>Interplanetary Industries</title>
+  </head>
+  <body>
+    <div class="game">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Interplanetary Industries overview" data-action="home">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span><strong>INTERPLANETARY</strong><small>INDUSTRIES</small></span>
+        </a>
+        <div class="capital">
+          <span class="eyebrow">Company capital</span>
+          <strong id="capital">$95,000,000</strong>
+        </div>
+        <div class="timebar">
+          <div class="clock">
+            <span class="eyebrow" id="date">07 Jun 2010</span>
+            <strong><span id="time">08:00</span> <small>UTC</small></strong>
+          </div>
+          <div class="speed" role="group" aria-label="Simulation speed">
+            <button type="button" data-speed="0" aria-label="Pause" title="Pause (Space)">Ⅱ</button>
+            <button type="button" data-speed="1" aria-label="Normal speed" title="Normal speed (Space)">1×</button>
+            <button type="button" data-speed="5" aria-label="5 times speed" title="5 times speed">5×</button>
+            <button type="button" data-speed="20" aria-label="20 times speed" title="20 times speed">20×</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="viewport" aria-label="Starbase ground complex">
+          <div id="world"></div>
+          <div class="view-header">
+            <div class="view-title">
+              <p>EARTH <span></span> GULF COAST</p>
+              <h1>Starbase</h1>
+              <div class="view-location">South Texas · Launch and integration site</div>
+            </div>
+            <span class="view-status" id="view-status"><i></i><span id="pad-status">Pad available</span></span>
+          </div>
+          <div class="view-tools" role="group" aria-label="Camera">
+            <button type="button" data-action="follow" class="view-button" title="Follow launch" aria-label="Follow launch" aria-pressed="false" disabled><span data-icon="crosshair"></span></button>
+            <button type="button" data-action="overview" class="view-button" title="Reset camera" aria-label="Reset camera"><span data-icon="expand"></span></button>
+          </div>
+          <div class="view-footer">
+            <span><b>Drag</b> Orbit</span><span><b>Right drag</b> Pan</span><span><b>Scroll</b> Zoom</span>
+            <span id="view-mode" class="view-mode">SITE VIEW</span>
+          </div>
+          <p class="webgl-message" id="webgl-message" hidden>3D is unavailable. Enable WebGL 2 or open the game in a compatible desktop browser.</p>
+        </section>
+
+        <aside class="management" aria-label="Company management">
+          <nav class="tabs" aria-label="Management sections">
+            <button type="button" data-tab="operations" aria-controls="panel"><span data-icon="operations"></span>Operations</button>
+            <button type="button" data-tab="fleet" aria-controls="panel"><span data-icon="rocket"></span>Fleet</button>
+            <button type="button" data-tab="facilities" aria-controls="panel"><span data-icon="facility"></span>Facilities</button>
+            <button type="button" data-tab="saves" aria-controls="panel"><span data-icon="save"></span>Saves</button>
+          </nav>
+          <section id="panel" class="panel" aria-label="Operations"></section>
+          <div class="panel-footer">
+            <span class="storage-status"><i></i><span id="storage-status">Local storage</span></span>
+            <span>v0.1.0</span>
+          </div>
+        </aside>
+      </main>
+
+      <section class="activity" aria-labelledby="activity-title">
+        <header class="activity-heading">
+          <h2 id="activity-title"><span data-icon="activity"></span>Activity log</h2>
+          <span>RECENT OPERATIONS</span>
+        </header>
+        <ol id="activity-log"></ol>
+      </section>
+      <p class="toast" id="notice" role="status" hidden></p>
+    </div>
+
+    <dialog id="reset-dialog">
+      <form method="dialog">
+        <h2>Start a new game?</h2>
+        <p>This clears your local autosave and checkpoint. You can export your current company from Saves first.</p>
+        <div class="dialog-actions">
+          <button class="secondary" value="cancel" autofocus>Cancel</button>
+          <button class="danger" value="reset">Reset game</button>
+        </div>
+      </form>
+    </dialog>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

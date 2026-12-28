@@ -1,0 +1,160 @@
+import { scenario } from './data/scenario.js';
+import { advance, acceptContract, createGame, launch, orderVehicle, setSpeed } from './systems/operations.js';
+import { localSaves, saveFiles } from './saves/local.js';
+import { createDashboard } from './ui/dashboard.js';
+import { createEarthView } from './rendering/earth-view.js';
+
+const storage = {
+  getItem: key => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: key => localStorage.removeItem(key),
+};
+const saves = localSaves(storage);
+const files = saveFiles();
+const graphicsKey = 'interplanetary-industries.graphics';
+let state = createGame();
+let view;
+let quality = 'high';
+let dirty = false;
+let allowAutosave = true;
+let lastSaved = performance.now();
+
+async function autosave() {
+  if (!allowAutosave || !dirty) return;
+  dirty = false;
+  lastSaved = performance.now();
+  try {
+    await saves.save(state);
+    dashboard.storage('Autosaved locally');
+  } catch {
+    dashboard.storage('Autosave unavailable', true);
+  }
+}
+
+async function switchGame(next, reset = false) {
+  next.speed = 0;
+  if (reset) await saves.reset(next);
+  else await saves.save(next);
+  state = next;
+  allowAutosave = true;
+  dirty = false;
+  lastSaved = performance.now();
+  dashboard.resetSelection();
+  dashboard.selectTab('operations');
+  view?.focus();
+  dashboard.storage('Autosaved locally');
+}
+
+function operate(action, message) {
+  const error = action();
+  if (error) throw new Error(error);
+  dirty = true;
+  dashboard.render(state);
+  if (message) dashboard.flash(message);
+  void autosave();
+}
+
+const dashboard = createDashboard({
+  speed(speed) {
+    setSpeed(state, speed);
+    dirty = true;
+    dashboard.render(state);
+  },
+  follow(value) { view?.setFollow(value); },
+  focus(id) { view?.focus(id); },
+  accept(checks) {
+    operate(() => acceptContract(state, checks), state.speed ? 'Launch preparation started.' : 'Contract accepted. Resume time to prepare the vehicle.');
+  },
+  launch() { operate(() => launch(state)); },
+  order() {
+    operate(() => orderVehicle(state), state.speed ? 'Replacement vehicle ordered.' : 'Replacement ordered. Resume time to begin assembly.');
+  },
+  async save() {
+    await saves.save(state, 'manual');
+    allowAutosave = true;
+    dirty = true;
+    await autosave();
+    dashboard.flash('Manual checkpoint saved.');
+  },
+  async load() {
+    const checkpoint = await saves.load('manual');
+    if (!checkpoint) throw new Error('No manual checkpoint yet.');
+    await switchGame(checkpoint);
+    dashboard.flash('Manual checkpoint loaded. Time is paused.');
+  },
+  export() {
+    const url = URL.createObjectURL(new Blob([files.export(state)], { type: 'application/json' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'interplanetary-industries-save.json';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    dashboard.flash('Save exported.');
+  },
+  async import(file) {
+    await switchGame(await files.import(file));
+    dashboard.flash('Save imported. Time is paused.');
+  },
+  async reset() {
+    await switchGame(createGame(), true);
+    dashboard.flash('New game started. Time is paused.');
+  },
+  quality(value) {
+    quality = value;
+    view?.setQuality(value);
+    try { storage.setItem(graphicsKey, value); } catch { /* The preference still applies for this session. */ }
+  },
+});
+
+try {
+  const saved = await saves.load() ?? await saves.load('manual');
+  if (saved) {
+    saved.speed = 0;
+    state = saved;
+    dashboard.storage('Local save loaded');
+  }
+  if (storage.getItem(graphicsKey) === 'low') {
+    quality = 'low';
+    dashboard.setQuality(quality);
+  }
+} catch (error) {
+  allowAutosave = false;
+  dashboard.storage('Local save unavailable', true);
+  dashboard.flash(error.message, true);
+}
+
+try {
+  view = createEarthView(document.getElementById('world'),
+    id => dashboard.selectTab('facilities', id), active => dashboard.setFollow(active));
+  if (quality === 'low') view.setQuality(quality);
+} catch (error) {
+  console.error('Unable to initialize the Starbase 3D view.', error);
+  dashboard.setNoWorld();
+}
+dashboard.render(state);
+
+let previousFrame = performance.now();
+let lastUi = 0;
+function frame(now) {
+  const seconds = Math.max(0, Math.min(.25, (now - previousFrame) / 1000));
+  previousFrame = now;
+  const lastActivity = state.activities[0];
+  const lastMinutes = state.minutes;
+  if (!document.hidden) advance(state, seconds);
+  if (lastMinutes !== state.minutes) dirty = true;
+  const changed = lastActivity !== state.activities[0];
+  if (changed || now - lastUi > 95) {
+    dashboard.render(state);
+    lastUi = now;
+  }
+  if (changed || now - lastSaved > scenario.autosaveSeconds * 1_000) void autosave();
+  view?.render(state, seconds);
+  requestAnimationFrame(frame);
+}
+
+document.addEventListener('visibilitychange', () => {
+  previousFrame = performance.now();
+  if (document.hidden) void autosave();
+});
+window.addEventListener('pagehide', () => { void autosave(); });
+requestAnimationFrame(frame);
