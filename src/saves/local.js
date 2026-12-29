@@ -1,70 +1,77 @@
-import { contracts, defaultContractId, scenario, vehicles } from '../data/scenario.js';
-import { missionPlan } from '../systems/operations.js';
+import { components, scenario, vehicles } from '../data/scenario.js';
+import { sequenceSeconds } from '../data/flight.js';
 import { restoreExpansions } from '../worlds/expansion.js';
+import { migrateLegacy } from './legacy.js';
+import { fleetCapacity, inventory } from '../systems/production.js';
 
 export const saveKey = 'interplanetary-industries.save';
 const checkpointKey = saveKey + '.checkpoint';
-const version = 3;
-const maxFileSize = 128 * 1024;
-const phases = ['preparing', 'ready', 'countdown', 'flight', 'success', 'failed'];
-const kinds = ['site-open', 'contract', 'countdown', 'liftoff', 'order', 'manufacture', 'ready', 'success', 'failed', 'construction'];
+const version = 4;
+const maxFileSize = 4 * 1024 * 1024;
 const number = value => Number.isFinite(value) && value >= 0;
-const id = value => Number.isSafeInteger(value) && value > 0;
+const count = value => Number.isSafeInteger(value) && value >= 0;
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const label = value => typeof value === 'string' && value.length <= 160;
+const component = type => Object.hasOwn(components, type);
+const vehicle = type => Object.hasOwn(vehicles, type);
+const place = type => ['engine', 'structures', 'assembly'].includes(type);
 
 function validState(state) {
-  if (!state || !number(state.minutes) || state.minutes > 10_000_000_000 ||
-      !Number.isSafeInteger(state.cash) || state.cash < 0 ||
-      !scenario.timeSpeeds.includes(state.speed) || !id(state.nextFlight) || !id(state.nextVehicle) ||
-      !Array.isArray(state.expansions) ||
-      !Array.isArray(state.activities) || state.activities.length > scenario.activityLimit) return false;
-
-  if (!state.activities.every(entry => entry && number(entry.minutes) && entry.minutes <= state.minutes &&
-    kinds.includes(entry.kind) && typeof entry.message === 'string' && entry.message.length <= 160 &&
-    Number.isSafeInteger(entry.amount))) return false;
-
-  const vehicle = state.vehicle;
-  if (vehicle !== null && (!vehicle || !id(vehicle.id) || vehicle.id >= state.nextVehicle ||
-    !Object.hasOwn(vehicles, vehicle.type) || !['ready', 'manufacturing', 'assigned'].includes(vehicle.status) ||
-    (vehicle.status === 'manufacturing' && (!number(vehicle.readyAt) || vehicle.readyAt <= state.minutes)))) return false;
-
-  const mission = state.mission;
-  if (mission === null) return vehicle?.status !== 'assigned';
-  if (!mission || !id(mission.id) || mission.id !== state.nextFlight - 1 ||
-      !id(mission.vehicleId) || mission.vehicleId >= state.nextVehicle || !Object.hasOwn(contracts, mission.contractId) ||
-      !phases.includes(mission.phase) || !missionPlan(mission.contractId, mission.checks) ||
-      !number(mission.prepStartedAt) || mission.prepStartedAt >= mission.readyAt || mission.prepStartedAt > state.minutes ||
-      !number(mission.countdownSeconds) || mission.countdownSeconds > scenario.countdownSeconds ||
-      !number(mission.readyAt) || !number(mission.deadlineAt) || mission.readyAt >= mission.deadlineAt ||
-      !number(mission.flightSeconds) || mission.flightSeconds > scenario.flightSeconds) return false;
-
-  if (mission.phase === 'success' || mission.phase === 'failed') {
-    return vehicle?.status !== 'assigned' && typeof mission.result === 'string' && mission.result.length <= 160;
-  }
-  if (vehicle?.status !== 'assigned' || vehicle.id !== mission.vehicleId) return false;
-  if (mission.phase === 'flight') return mission.flightSeconds < scenario.flightSeconds &&
-    mission.countdownSeconds === scenario.countdownSeconds && state.speed <= 1 && state.minutes >= mission.readyAt;
-  if (mission.phase === 'countdown') return mission.countdownSeconds < scenario.countdownSeconds &&
-    mission.flightSeconds === 0 && state.speed <= 1 && state.minutes >= mission.readyAt && state.minutes <= mission.deadlineAt;
-  if (mission.flightSeconds !== 0 || mission.countdownSeconds !== 0 || state.minutes >= mission.deadlineAt) return false;
-  return mission.phase === 'preparing' ? state.minutes < mission.readyAt : state.minutes >= mission.readyAt;
-}
-
-function migrateV1(state) {
-  if (!state || typeof state !== 'object') return state;
-  if (state.vehicle?.status === 'assembly') state.vehicle.status = 'manufacturing';
-  const mission = state.mission;
-  if (mission && typeof mission === 'object' && mission.contractId === defaultContractId) {
-    // v0.1 stored the deadline and ascent progress but no preparation start or countdown.
-    mission.prepStartedAt = Math.max(0, mission.deadlineAt - 1_440);
-    mission.countdownSeconds = mission.phase === 'flight' || mission.flightSeconds > 0 ? scenario.countdownSeconds : 0;
-    mission.flightSeconds = mission.flightSeconds * scenario.flightSeconds / 13;
-  }
-  return state;
+  if (!record(state) || !number(state.minutes) || state.minutes > 10_000_000_000 ||
+      !Number.isSafeInteger(state.cash) || !count(state.rng) || state.rng > 0xffffffff ||
+      !count(state.nextId) || !scenario.timeSpeeds.includes(state.speed) ||
+      !record(state.stock) || !['technologies', 'expansions', 'offers', 'contracts', 'fleet',
+        'orders', 'transports', 'missions', 'ledger'].every(key => Array.isArray(state[key]))) return false;
+  const { offers, contracts, fleet, orders, transports, missions, ledger, minutes } = state;
+  const objects = [...offers, ...contracts, ...fleet, ...orders, ...transports, ...missions];
+  if (!objects.every(item => record(item) && count(item.id) && item.id > 0 && item.id < state.nextId) ||
+      new Set(objects.map(item => item.id)).size !== objects.length) return false;
+  if (!state.technologies.length || !state.technologies.every(label)) return false;
+  if (!Object.entries(state.stock).every(([type, locations]) => component(type) && record(locations) &&
+      Object.entries(locations).every(([location, quantity]) => place(location) && count(quantity)))) return false;
+  if (offers.length !== scenario.offerCount || ![...offers, ...contracts].every(item =>
+    [item.client, item.name, item.orbit].every(label) && count(item.year) && count(item.massKg) && count(item.award))) return false;
+  if (!offers.every(item => number(item.expires) && number(item.window)) ||
+      !contracts.every(item => ['accepted', 'assigned', 'expired', 'delivered'].includes(item.status) &&
+        number(item.deadline) && count(item.deposit) && item.deposit <= item.award)) return false;
+  if (!fleet.every(item => vehicle(item.type) && ['assembled', 'transport', 'ready', 'assigned'].includes(item.status))) return false;
+  if (!orders.every(item => ['component', 'rocket'].includes(item.kind) &&
+      (item.kind === 'component' ? component(item.type) : vehicle(item.type)) &&
+      ['queued', 'producing', 'assembling', 'legacy', 'cancelled'].includes(item.status) &&
+      (['assembling', 'legacy'].includes(item.status) ? number(item.endsAt) && item.endsAt >= minutes : item.endsAt === undefined) &&
+      Array.isArray(item.lines) && item.lines.every(line => record(line) && component(line.type) &&
+        [line.queued, line.delivered, line.done, line.total].every(count) && Array.isArray(line.ends) &&
+        line.ends.every(end => number(end) && end >= minutes) &&
+        line.queued + line.ends.length + line.done <= line.total && line.delivered <= line.total))) return false;
+  if (!transports.every(move => number(move.elapsed) && number(move.duration) && move.elapsed < move.duration &&
+    (move.vehicleId ? move.from === 'assembly' && move.to === 'hif' &&
+      fleet.some(item => item.id === move.vehicleId && item.status === 'transport') :
+      ['engine', 'structures'].includes(move.from) && move.to === 'assembly' &&
+      orders.some(order => order.kind === 'rocket' && order.id === move.orderId &&
+        Array.isArray(move.items) && move.items.length && move.items.every(item => record(item) && component(item.type) &&
+          count(item.count) && item.count > 0 && order.lines.some(line => line.type === item.type)))))) return false;
+  if (!missions.every(mission => vehicle(mission.type) && count(mission.vehicleId) && number(mission.startedAt) &&
+      mission.startedAt <= minutes && number(mission.elapsed) && mission.elapsed <= sequenceSeconds &&
+      (mission.status === 'active' ? mission.elapsed < sequenceSeconds &&
+        fleet.some(item => item.id === mission.vehicleId && item.status === 'assigned') &&
+        contracts.some(item => item.id === mission.contractId && item.status === 'assigned') :
+        mission.status === 'complete' && mission.elapsed === sequenceSeconds && number(mission.completedAt) &&
+        mission.completedAt <= minutes && contracts.some(item => item.id === mission.contractId && item.status === 'delivered')))) return false;
+  const active = missions.filter(item => item.status === 'active');
+  if (active.length > 1 || fleet.filter(item => item.status === 'assigned').length !== active.length ||
+      contracts.filter(item => item.status === 'assigned').length !== active.length ||
+      !fleet.filter(item => item.status === 'transport').every(item =>
+        transports.filter(move => move.vehicleId === item.id).length === 1)) return false;
+  const storage = inventory(state);
+  return storage.used + storage.booked <= storage.limit &&
+    fleet.filter(item => item.status !== 'assigned').length <= fleetCapacity(state) &&
+    ledger.every(item => record(item) && number(item.minutes) && item.minutes <= minutes &&
+      label(item.label) && Number.isSafeInteger(item.amount));
 }
 
 export function encodeSave(state) {
   if (!validState(state)) throw new Error('Current game state cannot be saved.');
-  return JSON.stringify({ version, state: { ...state, expansions: state.expansions.map(site => site.parentId) } }, null, 2);
+  return JSON.stringify({ version, state: { ...state, expansions: state.expansions.map(site => site.parentId) } });
 }
 
 export function decodeSave(text) {
@@ -75,12 +82,10 @@ export function decodeSave(text) {
   } catch {
     throw new Error('Save file is not valid JSON.');
   }
-  if (![1, 2, version].includes(snapshot?.version)) throw new Error('This save version is unsupported.');
-  const state = snapshot.version === 1 ? migrateV1(snapshot.state) : snapshot.state;
-  if (state && typeof state === 'object') {
-    state.expansions = snapshot.version === version ? restoreExpansions(state.expansions) : [];
-    delete state.rng;
-  }
+  if (![1, 2, 3, version].includes(snapshot?.version)) throw new Error('This save version is unsupported.');
+  const state = snapshot.version === version ? snapshot.state : migrateLegacy(snapshot.state, snapshot.version);
+  if (!record(state)) throw new Error('Save data is incomplete or invalid.');
+  state.expansions = snapshot.version >= 3 ? restoreExpansions(state.expansions) : [];
   if (!validState(state)) throw new Error('Save data is incomplete or invalid.');
   return state;
 }

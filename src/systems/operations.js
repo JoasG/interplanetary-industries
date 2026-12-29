@@ -1,199 +1,110 @@
-import {
-  contracts, defaultContractId, preparationMilestones, preparationPlans, scenario, vehicles,
-} from '../data/scenario.js';
+import { falcon, scenario, vehicles } from '../data/scenario.js';
+import { sequenceSeconds } from '../data/flight.js';
 import { facilities } from '../data/facilities.js';
 import { expansionQuote } from '../worlds/expansion.js';
+import { deliverContract, expireContracts, fits, refreshOffers } from './contracts.js';
+import { chargeFixedCosts, nextMonth, post } from './economy.js';
+import { productionTime, settleProduction, settleTransport } from './production.js';
 
-export const falcon = vehicles['falcon-9-v1'];
+export { falcon };
+export { acceptContract } from './contracts.js';
 
 export function createGame() {
   const state = {
-    minutes: 0,
-    speed: 1,
-    cash: scenario.startingCash,
-    expansions: [],
-    nextFlight: 1,
-    nextVehicle: 2,
-    vehicle: { id: 1, type: falcon.id, status: 'ready' },
-    mission: null,
-    activities: [],
+    minutes: 0, speed: 1, cash: scenario.startingCash, rng: 82117, nextId: 2,
+    technologies: [falcon.technology], expansions: [], stock: {}, orders: [], transports: [],
+    fleet: [{ id: 1, type: falcon.id, status: 'ready' }],
+    offers: [], contracts: [], missions: [], ledger: [],
   };
-  log(state, 'site-open', 'Gulf Range is operational');
+  refreshOffers(state);
   return state;
 }
 
-function log(state, kind, message, amount = 0) {
-  if (amount) state.cash += amount;
-  state.activities.unshift({ minutes: state.minutes, kind, message, amount });
-  state.activities.length = Math.min(state.activities.length, scenario.activityLimit);
-}
-
 export function expandFacility(state, id) {
-  if (!Object.hasOwn(facilities, id) || !facilities[id].upgrade) return 'This facility has no physical upgrade in v0.3a.';
+  if (!Object.hasOwn(facilities, id) || !facilities[id].upgrade) return 'This facility has no available upgrade.';
   const quote = expansionQuote(state, id);
   if (quote.reason) return quote.reason;
   state.expansions = [...state.expansions, quote.site];
-  log(state, 'construction', `${facilities[id].name} · ${quote.name} opened`, -quote.cost);
+  post(state, `${facilities[id].name} · ${quote.name}`, -quote.cost);
   return '';
 }
 
-export function flightCode(id) {
-  return `II-${String(id).padStart(3, '0')}`;
-}
+export const flightCode = id => `II-${String(id).padStart(3, '0')}`;
+export const activeMission = state => state.missions.find(mission => mission.status === 'active');
+export const launchCost = scenario.launchPreparation + scenario.missionCost;
 
-export function missionPlan(contractId, checks) {
-  if (!Object.hasOwn(contracts, contractId) || !Object.hasOwn(preparationPlans, checks)) return null;
-  const offer = contracts[contractId];
-  if (!offer.plans.includes(checks)) return null;
-  const plan = preparationPlans[checks];
-  return { ...plan, minutes: plan.minutes + offer.handlingMinutes, cost: plan.cost + offer.handlingCost };
-}
-
-export function canAccept(state, checks, contractId = defaultContractId) {
-  const plan = missionPlan(contractId, checks);
-  if (!plan) return 'This contract requires a compatible preparation plan.';
-  if (state.mission && !isFinished(state.mission)) return 'Launch operations are already in progress.';
-  if (state.vehicle?.status !== 'ready') return 'A flight-ready Falcon 9 is required.';
-  const offer = contracts[contractId];
-  if (offer.massKg > vehicles[state.vehicle.type].maxPayloadKg) return 'Payload exceeds vehicle capacity.';
-  if (plan.minutes + scenario.countdownMinutes > offer.deadlineMinutes) return 'The preparation plan exceeds the launch window.';
-  if (state.cash < plan.cost) return 'Insufficient capital for launch preparation.';
+export function launchReason(state, contract, vehicleId) {
+  if (contract?.status !== 'accepted' || contract.deadline <= state.minutes) return 'No active launch contract.';
+  if (activeMission(state)) return 'The launch pad is occupied.';
+  if (!state.fleet.some(vehicle => vehicle.status === 'ready' && (!vehicleId || vehicle.id === vehicleId) &&
+      fits(vehicles[vehicle.type], contract))) return 'A compatible rocket must be ready at integration.';
+  if (state.cash < launchCost) return 'Insufficient capital for launch operations.';
   return '';
 }
 
-export function acceptContract(state, checks, contractId = defaultContractId) {
-  const error = canAccept(state, checks, contractId);
-  if (error) return error;
-  const plan = missionPlan(contractId, checks);
-  state.mission = {
-    id: state.nextFlight++,
-    contractId,
-    vehicleId: state.vehicle.id,
-    phase: 'preparing',
-    checks,
-    prepStartedAt: state.minutes,
-    readyAt: state.minutes + plan.minutes,
-    deadlineAt: state.minutes + contracts[contractId].deadlineMinutes,
-    countdownSeconds: 0,
-    flightSeconds: 0,
+export function launch(state, contractId, vehicleId) {
+  const contract = state.contracts.find(item => item.id === contractId);
+  const reason = launchReason(state, contract, vehicleId);
+  if (reason) return reason;
+  const vehicle = state.fleet.find(item => item.status === 'ready' && (!vehicleId || item.id === vehicleId) &&
+    fits(vehicles[item.type], contract));
+  vehicle.status = 'assigned';
+  contract.status = 'assigned';
+  const mission = {
+    id: state.nextId++, contractId, vehicleId: vehicle.id, type: vehicle.type,
+    startedAt: state.minutes, elapsed: 0, status: 'active',
   };
-  state.vehicle.status = 'assigned';
-  log(state, 'contract', `${flightCode(state.mission.id)} contracted · ${contracts[contractId].name}`, -plan.cost);
+  state.missions.push(mission);
+  post(state, `${flightCode(mission.id)} · launch preparation`, -scenario.launchPreparation);
+  post(state, `${flightCode(mission.id)} · mission operations`, -scenario.missionCost);
   return '';
 }
 
-export function preparationProgress(state) {
-  const mission = state.mission;
-  if (mission?.phase !== 'preparing') return 0;
-  return Math.min(1, Math.max(0, (state.minutes - mission.prepStartedAt) / (mission.readyAt - mission.prepStartedAt)));
-}
-
-export function preparationStage(state) {
-  const progress = preparationProgress(state);
-  if (progress < preparationMilestones.rollout) return 'Rollout to the pad';
-  if (progress < preparationMilestones.erection) return 'Vehicle erection';
-  return 'Propellant loading';
-}
-
-export function launch(state) {
-  const mission = state.mission;
-  if (mission?.phase !== 'ready' || state.minutes + scenario.countdownMinutes > mission.deadlineAt) {
-    return 'The remaining window is too short to launch.';
-  }
-  mission.phase = 'countdown';
-  state.speed = 1;
-  log(state, 'countdown', `${flightCode(mission.id)} · terminal countdown`);
-  return '';
-}
-
-export function canManufacture(state) {
-  if (state.vehicle) return 'The manufacturing line is limited to one vehicle in the fleet.';
-  if (state.cash < falcon.manufacturingCost) return 'Insufficient capital to manufacture a vehicle.';
-  return '';
-}
-
-export function manufactureVehicle(state) {
-  const error = canManufacture(state);
-  if (error) return error;
-  state.vehicle = {
-    id: state.nextVehicle++,
-    type: falcon.id,
-    status: 'manufacturing',
-    readyAt: state.minutes + falcon.manufacturingMinutes,
-  };
-  log(state, 'manufacture', 'Falcon 9 production started at Bayline', -falcon.manufacturingCost);
-  return '';
-}
-
-export function isFinished(mission) {
-  return mission.phase === 'success' || mission.phase === 'failed';
-}
-
-export function isLaunchSequence(mission) {
-  return mission?.phase === 'countdown' || mission?.phase === 'flight';
+function completeMission(state, mission) {
+  const contract = state.contracts.find(item => item.id === mission.contractId);
+  mission.status = 'complete';
+  mission.completedAt = state.minutes;
+  state.fleet = state.fleet.filter(vehicle => vehicle.id !== mission.vehicleId);
+  deliverContract(state, contract);
 }
 
 export function setSpeed(state, speed) {
-  if (scenario.timeSpeeds.includes(speed) && (!isLaunchSequence(state.mission) || speed <= 1)) state.speed = speed;
+  if (scenario.timeSpeeds.includes(speed)) state.speed = speed;
 }
 
-function advanceLaunch(state, mission, seconds) {
-  if (mission.phase === 'countdown') {
-    const elapsed = Math.min(seconds, scenario.countdownSeconds - mission.countdownSeconds);
-    mission.countdownSeconds += elapsed;
-    state.minutes += elapsed * scenario.countdownMinutes / scenario.countdownSeconds;
-    if (mission.countdownSeconds < scenario.countdownSeconds) return;
-    mission.phase = 'flight';
-    log(state, 'liftoff', `${flightCode(mission.id)} launched from LC-01`);
-    seconds -= elapsed;
-  }
+export function settle(state) {
+  settleTransport(state);
+  const mission = activeMission(state);
+  if (mission?.elapsed >= sequenceSeconds) completeMission(state, mission);
+  expireContracts(state);
+  refreshOffers(state);
+  settleProduction(state);
+}
 
-  const elapsed = Math.min(seconds, scenario.flightSeconds - mission.flightSeconds);
-  mission.flightSeconds += elapsed;
-  state.minutes += elapsed * scenario.flightMinutes / scenario.flightSeconds;
-  if (mission.flightSeconds < scenario.flightSeconds) return;
-
-  mission.phase = 'success';
-  mission.result = 'Payload delivered to orbit';
-  state.vehicle = null;
-  state.speed = 0;
-  log(state, mission.phase, `${flightCode(mission.id)} · ${mission.result}`, contracts[mission.contractId].award);
+function advanceVisual(elapsed, duration, step) {
+  return step >= duration - elapsed ? duration : elapsed + step;
 }
 
 export function advance(state, seconds) {
-  if (!(seconds > 0) || !Number.isFinite(seconds) || state.speed === 0) return;
-  const mission = state.mission;
-  if (isLaunchSequence(mission)) {
-    advanceLaunch(state, mission, seconds);
-    return;
-  }
-
-  const rate = mission?.phase === 'preparing' ? scenario.preparationMinutesPerSecond : state.speed * scenario.minutesPerSecond;
-  const next = state.minutes + seconds * rate;
-  if (mission?.phase === 'preparing' && next >= mission.readyAt) {
-    state.minutes = mission.readyAt;
-    mission.phase = 'ready';
-    state.speed = 0;
-    log(state, 'ready', `${flightCode(mission.id)} is cleared for countdown`);
-    return;
-  }
-
-  if (mission?.phase === 'ready' && next >= mission.deadlineAt) {
-    state.minutes = mission.deadlineAt;
-    mission.phase = 'failed';
-    mission.result = 'Launch window expired';
-    state.vehicle.status = 'ready';
-    state.speed = 0;
-    log(state, 'failed', `${flightCode(mission.id)} · ${mission.result}`);
-    return;
-  }
-
-  state.minutes = next;
-  if (state.vehicle?.status === 'manufacturing' && next >= state.vehicle.readyAt) {
-    state.minutes = state.vehicle.readyAt;
-    state.vehicle.status = 'ready';
-    delete state.vehicle.readyAt;
-    state.speed = 0;
-    log(state, 'ready', 'Falcon 9 completed and delivered to integration');
+  if (!(seconds > 0) || !Number.isFinite(seconds) || !state.speed) return;
+  const rate = state.speed * scenario.minutesPerSecond;
+  settle(state);
+  // Business and visual events share the frame but use independent rates.
+  while (seconds > 1e-9) {
+    const mission = activeMission(state);
+    const month = nextMonth(state.minutes);
+    let next = Math.min(month, productionTime(state));
+    for (const offer of state.offers) next = Math.min(next, offer.expires);
+    for (const contract of state.contracts) if (contract.status === 'accepted') next = Math.min(next, contract.deadline);
+    let visual = mission ? sequenceSeconds - mission.elapsed : Infinity;
+    for (const move of state.transports) visual = Math.min(visual, move.duration - move.elapsed);
+    const business = (next - state.minutes) / rate;
+    const step = Math.min(seconds, business, visual);
+    state.minutes = step === business ? next : Math.min(next, state.minutes + step * rate);
+    if (mission) mission.elapsed = advanceVisual(mission.elapsed, sequenceSeconds, step);
+    for (const move of state.transports) move.elapsed = advanceVisual(move.elapsed, move.duration, step);
+    seconds -= step;
+    if (state.minutes === month) chargeFixedCosts(state);
+    if (step === business || step === visual || state.minutes === next) settle(state);
   }
 }

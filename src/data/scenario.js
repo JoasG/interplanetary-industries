@@ -1,58 +1,55 @@
+export const day = 1440;
 export const scenario = {
   calendarStart: '2010-06-07T08:00:00Z',
   startingCash: 50_000_000,
   minutesPerSecond: 72,
-  preparationMinutesPerSecond: 15,
   timeSpeeds: [0, 1, 5, 20, 100],
-  countdownSeconds: 6,
-  countdownMinutes: 1,
-  flightSeconds: 15,
-  flightMinutes: 9,
   autosaveSeconds: 20,
-  activityLimit: 40,
+  storagePerBay: 60,
+  fleetSlots: 2,
+  launchPreparation: 1_500_000,
+  missionCost: 2_000_000,
+  payroll: 1_200_000,
+  maintenance: 300_000,
+  expansionPayroll: 45_000,
+  expansionMaintenance: 20_000,
+  advanceRate: .2,
+  refundExpiredDeposit: true,
+  offerDays: [28, 72],
+  deadlineDays: [180, 365],
+  offerCount: 3,
+  heavyOfferChance: .15,
+  payloadMinKg: 550,
+  heavyPayloadExtraKg: 3600,
+  contractPricing: { base: 43_000_000, perKg: 1850, variation: 2_400_000, cap: 65_000_000, increment: 10_000 },
+  transportSeconds: { engine: 4, structures: 4, vehicle: 9 },
+  maxComponentQuantity: 100,
+};
+
+export const components = {
+  merlin_1c_sl: { name: 'Merlin 1C Sea Level', facility: 'engine', units: 1, cost: 1_000_000, days: 10, cargo: 'engine' },
+  merlin_1c_vac: { name: 'Merlin 1C Vacuum', facility: 'engine', units: 2, cost: 1_500_000, days: 12, cargo: 'engine' },
+  first_stage_structure: { name: 'First stage structure', facility: 'structures', units: 15, cost: 9_000_000, days: 49, cargo: 'first' },
+  second_stage_structure: { name: 'Second stage structure', facility: 'structures', units: 8, cost: 4_000_000, days: 34, cargo: 'second' },
+  fairing: { name: 'Fairing', facility: 'structures', units: 5, cost: 3_000_000, days: 24, cargo: 'fairing' },
 };
 
 export const vehicles = {
   'falcon-9-v1': {
-    id: 'falcon-9-v1',
-    name: 'Falcon 9 v1.0',
-    description: 'Two-stage expendable launch vehicle',
-    heightM: 47.0,
-    coreDiameterM: 3.66,
-    maxPayloadKg: 8_500,
-    manufacturingCost: 38_000_000,
-    manufacturingMinutes: 720,
+    id: 'falcon-9-v1', name: 'Falcon 9 v1.0', heightM: 47, coreDiameterM: 3.66,
+    maxPayloadKg: 10_450, availableFrom: 2010, technology: 'falcon-9-v1',
+    orbit: 'Low Earth orbit',
+    recipe: { merlin_1c_sl: 9, merlin_1c_vac: 1, first_stage_structure: 1, second_stage_structure: 1, fairing: 1 },
+    assembly: { cost: 2_000_000, days: 60, facility: 'assembly' },
   },
 };
 
-export const preparationPlans = {
-  standard: { label: 'Standard checks', cost: 7_500_000, minutes: 180 },
-  extended: { label: 'Extended checks', cost: 8_500_000, minutes: 300 },
-};
+export const falcon = vehicles['falcon-9-v1'];
 
-// Milestones as a fraction of the booked preparation time.
-export const preparationMilestones = { rollout: 0.48, erection: 0.72 };
-
-export const contracts = {
-  'coastal-imaging': {
-    id: 'coastal-imaging', client: 'Meridian Earth Systems', name: 'Earth observation satellite',
-    orbit: 'Low Earth orbit', massKg: 1_280, award: 61_000_000, deadlineMinutes: 1_440,
-    handlingMinutes: 0, handlingCost: 0, plans: ['standard', 'extended'],
-    requirement: 'Standard payload processing',
-  },
-  'ocean-research': {
-    id: 'ocean-research', client: 'National Ocean Research Agency', name: 'Ocean research mission',
-    orbit: 'Low Earth orbit', massKg: 2_450, award: 68_500_000, deadlineMinutes: 1_080,
-    handlingMinutes: 45, handlingCost: 600_000, plans: ['extended'],
-    requirement: 'Extended instrument checks',
-  },
-  'telecom-relay': {
-    id: 'telecom-relay', client: 'Atlantic Relay Services', name: 'Commercial relay satellite',
-    orbit: 'Low Earth orbit', massKg: 5_800, award: 79_000_000, deadlineMinutes: 600,
-    handlingMinutes: 90, handlingCost: 2_000_000, plans: ['extended'],
-    requirement: 'Heavy payload handling and extended checks',
-  },
-};
-
-export const defaultContractId = 'coastal-imaging';
-
+export const customers = [
+  ['NASA', 'Space science satellite'], ['ESA', 'Atmospheric research satellite'],
+  ['NOAA', 'Weather monitoring satellite'], ['JAXA', 'Earth observation satellite'],
+  ['SES', 'Communications demonstration'], ['Intelsat', 'Orbital relay demonstration'],
+  ['Eutelsat', 'Communications research payload'], ['Iridium', 'Communications satellite'],
+  ['US government', 'Earth observation payload'], ['University consortium', 'Research satellite'],
+];

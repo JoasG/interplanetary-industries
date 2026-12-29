@@ -30,10 +30,11 @@ const noise = `
   }
 `;
 
-export function makeAtmosphere(scene) {
+export function makeAtmosphere(scene, ground = scene) {
   const uniforms = {
     horizon: { value: new THREE.Color(haze) },
     sun: { value: sunDirection },
+    space: { value: 0 },
     mistDensity: { value: .00017 },
   };
 
@@ -55,6 +56,7 @@ export function makeAtmosphere(scene) {
     fragmentShader: `
       varying vec3 rayDirection;
       uniform vec3 horizon, sun;
+      uniform float space;
       ${noise}
       void main() {
         vec3 ray = normalize(rayDirection);
@@ -71,7 +73,29 @@ export function makeAtmosphere(scene) {
         float veil = smoothstep(.48, .70, cloud) * smoothstep(.011, .18, elevation);
         veil = max(veil, smoothstep(.65, .83, wisps) * .27 * smoothstep(.11, .38, elevation));
         vec3 whites = mix(vec3(.52, .66, .72), vec3(1., .99, .96), smoothstep(.48, .68, cloud));
-        gl_FragColor = vec4(mix(sky, whites, veil * .95), 1.);
+        vec3 color = mix(sky, whites, veil * .95);
+        if (space > 0.) {
+          vec3 direction = vec3(0., -1., 0.);
+          float facing = dot(ray, direction);
+          float limb = smoothstep(.245, .251, facing);
+          vec3 stars = vec3(.003, .005, .012);
+          vec2 coords = vec2(atan(ray.z, ray.x), asin(ray.y)) * 155.;
+          vec2 cell = floor(coords);
+          float starlight = step(.989, hash(cell)) * (1. - smoothstep(.04, .20, length(fract(coords) - .5)));
+          stars += vec3(.64, .75, .9) * starlight;
+          float rim = (1. - smoothstep(.251, .284, facing)) * smoothstep(.226, .251, facing);
+          vec3 normal = normalize(ray - direction * (.87 + .26 * facing));
+          float terrain = fbm(ray.xz * 6. + 8.);
+          float continent = smoothstep(.47, .54, terrain);
+          float clouds = smoothstep(.53, .70, fbm(ray.xz * 21. + vec2(16.2, 4.7))) * .77;
+          float light = .12 + .88 * max(0., dot(normal, normalize(vec3(-.66, .35, .63))));
+          vec3 ocean = vec3(.014, .125, .32);
+          vec3 land = mix(vec3(.069, .21, .078), vec3(.37, .30, .14), smoothstep(.52, .66, terrain));
+          vec3 planet = mix(mix(ocean, land, continent), vec3(.75, .83, .91), clouds) * light;
+          vec3 orbit = mix(stars, planet, limb) + rim * vec3(.08, .27, .61);
+          color = mix(color, orbit, space);
+        }
+        gl_FragColor = vec4(color, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -112,6 +136,6 @@ export function makeAtmosphere(scene) {
     `,
   }));
   water.rotation.x = -Math.PI / 2;
-  scene.add(water);
+  ground.add(water);
   return uniforms;
 }

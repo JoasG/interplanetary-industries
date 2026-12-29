@@ -5,8 +5,9 @@ import { facilities } from '../src/data/facilities.js';
 import { complexes, earthLayout, launchRail, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
 import { coastX, groundHeight } from '../src/worlds/earth-terrain.js';
 import { expansionQuote, footprintDistance, footprintsOverlap, planExpansion } from '../src/worlds/expansion.js';
-import { acceptContract, advance, createGame, expandFacility, launch, setSpeed } from '../src/systems/operations.js';
+import { acceptContract, advance, createGame, expandFacility, launch } from '../src/systems/operations.js';
 import { launchPose } from '../src/rendering/launch-motion.js';
+import { cargoRoute } from '../src/rendering/cargo.js';
 import { regionFrame } from '../src/rendering/earth-view.js';
 
 test('the start master plan has 13 fixed assets, one transporter and the specified distances', () => {
@@ -92,7 +93,9 @@ test('the launch vehicle travels east, erects, and clears the strongback before 
   const parked = launchPose(state);
   assert.equal(parked.x, launchRail.from[0]);
   assert.equal(parked.tilt, -Math.PI / 2);
-  acceptContract(state, 'standard');
+  const contract = state.offers[0].id;
+  acceptContract(state, contract);
+  launch(state, contract);
   advance(state, 4);
   const rollout = launchPose(state);
   assert.ok(rollout.x > parked.x && rollout.x < launchRail.to[0]);
@@ -100,11 +103,7 @@ test('the launch vehicle travels east, erects, and clears the strongback before 
   const erecting = launchPose(state);
   assert.equal(erecting.x, launchRail.to[0]);
   assert.ok(erecting.tilt > parked.tilt && erecting.tilt < 0);
-  setSpeed(state, 100);
-  advance(state, 5);
-  assert.equal(launchPose(state).tilt, 0);
-  launch(state);
-  advance(state, 5);
+  advance(state, 7);
   const countdown = launchPose(state);
   assert.equal(countdown.tilt, 0);
   assert.ok(countdown.arm < 0);
@@ -133,4 +132,15 @@ test('mature campuses keep paid capacity while physical growth stays within the 
   assert.ok(sites.filter(site=>site.form==='stand').length>=5);
   assert.deepEqual(restoreExpansions(sites.map(site=>site.parentId)),sites);
   assert.equal(restoreExpansions(Array(201).fill('engine')).length,201);
+});
+
+test('cargo routes connect each factory and the HIF on existing roads', () => {
+  for (const [from, to] of [['engine', 'assembly'], ['structures', 'assembly'], ['assembly', 'hif']]) {
+    const path = cargoRoute(from, to);
+    assert.ok(path.length > 1);
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      assert.ok(a.curve.getPoint(a.reverse ? 0 : 1).distanceTo(b.curve.getPoint(b.reverse ? 1 : 0)) < 1e-9);
+    }
+  }
 });

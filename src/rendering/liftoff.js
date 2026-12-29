@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scenario } from '../data/scenario.js';
+import { cues } from '../data/flight.js';
 import { earthLayout, launchRail } from '../worlds/earth-layout.js';
 import { ascent } from './launch-motion.js';
 import { seeded } from './model-tools.js';
@@ -78,21 +78,22 @@ export function makeLiftoff(scene, rocket) {
     resize(height) { smoke.material.uniforms.viewport.value = height; },
 
     update(seconds, vapor, time, maxParticles, plumeY) {
-      const burning = seconds !== null;
+      const burning = seconds !== null && (seconds < cues.meco - cues.liftoff ||
+        (seconds >= cues.ignition - cues.liftoff && seconds < cues.seco - cues.liftoff));
       const key = `${seconds}|${vapor ? time : 0}|${maxParticles}`;
       if (key === stamp) return;
       stamp = key;
       plume.visible = burning;
-      smoke.visible = burning || vapor > .02;
-      if (!smoke.visible) return;
-      const amount = burning ? maxParticles : Math.floor(maxParticles * .35);
-      geometry.setDrawRange(0, amount);
+      smoke.visible = (burning && seconds < cues.meco - cues.liftoff) || vapor > .02;
       if (burning) {
         plume.position.y = plumeY;
         const scale = plumeY > 0 ? .43 : 1;
         plume.scale.set(scale * (1 + .095 * Math.sin(seconds * 49)),
           scale * (.34 + .73 * Math.min(seconds, 1.1) + .13 * Math.sin(seconds * 29)), scale);
       }
+      if (!smoke.visible) return;
+      const amount = burning ? maxParticles : Math.floor(maxParticles * .35);
+      geometry.setDrawRange(0, amount);
       const age = seconds ?? time;
 
       for (let i = 0; i < amount; i++) {
@@ -110,10 +111,10 @@ export function makeLiftoff(scene, rocket) {
           continue;
         }
         const ground = i % 3 !== 2;
-        const birth = particle.radial * (ground ? 5.8 : scenario.flightSeconds * .91);
+        const birth = particle.radial * (ground ? 5.8 : cues.meco - cues.liftoff);
         const lifetime = age - birth;
 
-        if (lifetime < 0 || lifetime > 9 || (!ground && plumeY > 0 && birth > scenario.flightSeconds * .61)) {
+        if (lifetime < 0 || lifetime > 9) {
           alphas[i] = 0;
           sizes[i] = 0;
           continue;

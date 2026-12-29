@@ -70,7 +70,7 @@ export const regionRoads = [
   roadEdge('works-north', [worksNorth, worksHead]),
   roadEdge('dock-admin', [worksOuter, [826, 928]]),
   roadEdge('dock-warehouse', [worksMid, [817, 860], [806, 872], [787, 875]]),
-  roadEdge('dock-assembly', [worksNorth, [866, 797], [883, 787], [909, 784]]),
+  roadEdge('dock-structures', [worksNorth, [866, 797], [883, 787], [909, 784]]),
   roadEdge('dock-engine', [worksHead, [838, 793], [833, 811], [812, 816]]),
   roadEdge('coast-access', [launchJ, [2142, 1240], [2148, 1092], coastOuter]),
   roadEdge('coast-south', [coastOuter, coastMid]),

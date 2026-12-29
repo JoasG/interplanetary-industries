@@ -2,22 +2,29 @@
 
 | Module | Verantwoordelijkheid |
 | --- | --- |
-| `src/data/` | Spelwaarden, faciliteitscatalogus, capaciteitsdelta's en grafische presets. |
-| `src/systems/operations.js` | Bestaande contract- en missielus, kasboek, tijd, fysieke uitbreidingen en voertuigstatus. |
-| `src/worlds/earth-layout.js` | Maatvaste Gulf Range, vaste faciliteits-ID's en verbonden wegennet met benoemde bogen en expliciete knopen. |
-| `src/worlds/expansion.js` | Deterministische plaatsing, terrein- en wegcontrole, toegangswegen en symbolische buffers rond teststanden. |
-| `src/worlds/earth-terrain.js` | Kustgrens, terreinhoogtes, tegels en instanced vegetatie per preset. |
-| `src/rendering/` | Three.js-omgeving, campusmodellen, rails, cameraframing, Falcon 9 en lanceerpresentatie. |
-| `src/ui/` | Managementdashboard, uitbreidingsprijzen, zoomsnelkoppelingen en cinematic modus. |
-| `src/saves/local.js` | Eén lokaal slot, JSON import/export, schemaversie 3 en migratie van v1 en v2. |
-| `scripts/` | Statische build en lokale HTTP-server. Relatieve URL's ondersteunen GitHub Pages-projectpaden. |
+| `src/data/` | Spelwaarden, componenttypen, recepten, raketgeneraties, technologie, faciliteitscatalogus, vluchtfasen en grafische presets. |
+| `src/systems/operations.js` | Hoofdklok, evenementgrenzen, faciliteitsaankopen, lanceeropdrachten en missieafwikkeling. |
+| `src/systems/production.js` | Voorraadreserveringen, fabrieks- en assemblagewachtrijen, opslag, annuleringen en functionele transporten. |
+| `src/systems/contracts.js` | Reproduceerbare aanbiedingen, beschikbaarheid per jaar en technologie, payloadcontrole, voorschotten en deadlines. |
+| `src/systems/economy.js` | Kasboek, maandgrenzen, personeels- en onderhoudskosten en financiële waarschuwingen. |
+| `src/worlds/` | Gulf Range op meterschaal, terrein, wegennet en deterministische organische uitbreidingsposities. |
+| `src/rendering/` | Three.js-omgeving, campusmodellen, vrachtwagens, Falcon 9, vlucht, camera en Web Audio-effecten. |
+| `src/ui/` | Acht managementpanelen, Settings, snelkoppelingen, tijdelijke notificaties en vluchttelemetrie. |
+| `src/saves/` | Eén lokaal slot, JSON import/export, schemaversie 4 en omzetting van oudere saves. |
+| `scripts/` | Statische build en lokale HTTP-server voor GitHub Pages-compatibele paden. |
 
-De complexcentra en het regionale netwerk volgen de start-SVG in meters. De interne posities en rijroutes volgen de logistieke erven van v0.3a.1. Gebouwen, erven en railbed delen een plaatselijk geëgaliseerd terrein. Het speelbare cameragebied is circa 6 × 6 km. Grove achtergrondtegels laten de horizon doorlopen. Wegstroken volgen de gerenderde terreindriehoeken. Het netwerk is toegankelijk via `roadNetwork(expansions)`.
+## Simulatie
 
-`industrial-buildings.js` bouwt gesloten dakprofielen, productiehallen, kantoren en functievleugels. `spaceport.js` bouwt de installatiegroepen, verharde erven en hun inrichting. De geometrie wordt per materiaal gebundeld. `coastal-foliage.js` genereert het gedeelde gebladerte voor vaste, gekruiste vlakken. Terreintegels mengen verschoven samples van de twee lokale CC0-texturen.
+De zakelijk kalender verwerkt 72 spelminuten per echte seconde op 1×. Fabricage, assemblage, verlopen contracten en maandlasten gebruiken speltijd. Wegtransporten en de lanceersequentie krijgen echte speeltijd zolang de klok loopt. Bij hogere snelheden verwerkt de simulator de vroegste kalender- of animatiegebeurtenis binnen iedere frame en daarna de resterende tijd. Zo wordt vracht pas beschikbaar bij aankomst en wordt elke gepasseerde maandgrens één keer geboekt. Een verborgen tabblad zet de klok in pauze. Laden start ook in pauze.
 
-`expansion.js` koppelt de aankoopvolgorde per faciliteit aan relatieve bouwposities, afmetingen en bouwvormen. Een interne upgrade houdt zijn aankoop-ID en telt mee voor de capaciteit. Hij heeft geen eigen gebouw. Onbruikbare reserveringen bij productie- en ondersteunende gebouwen vallen terug op een interne ingreep. Een nieuwe teststand vereist een vrije standplaats én een aansluitbare weg. De save bewaart de faciliteits-ID's in aankoopvolgorde. Bij het laden van een v0.3a-save worden de gekochte capaciteiten opnieuw geplaatst volgens de nieuwe indeling. Kas en operatie volgen de bestaande save. Gebouwen met hetzelfde aankoop-ID maar een andere plaatsing worden bij import opnieuw opgebouwd.
+Elke fabrieksbay maakt één onderdeel tegelijk. De motoren- en constructiefabriek hebben ieder twee startbays. Assemblage heeft één startbay. De gedeelde opslag start met 120 ruimte-eenheden, opgebouwd uit 60 per magazijnbay. Vrije voorraad bewaart een herkomst per onderdeeltype. Een raketorder claimt vrije onderdelen onmiddellijk en reserveert opslag voor het ontbrekende pakket voordat die onderdelen starten. Een eerder geplaatst werkitem krijgt voorrang zodra de vereiste opslag en capaciteit beschikbaar zijn. Al geboekte pakketten kunnen doorwerken wanneer een losse order op vrije opslag wacht. Bij annuleren worden ongestarte onderdelen en ongebruikte assemblage terugbetaald. Gestarte componenten komen bij voltooiing vrij, en componenten onderweg worden bij aankomst vrije voorraad.
 
-De renderer groepeert geometrie per materiaal en gebruikt instancing en frustum-culling. Presets veranderen resolutie, begroeiingsdichtheid, schaduwen, zichtafstand en effecten. Water en lucht zijn statisch. De lucht wordt vanuit kijkrichtingen getekend en blijft zichtbaar als objecten door de clipgrens verdwijnen. De camera verplaatst het orbitdraaipunt en het camerastandpunt samen met het actieve voertuig. Na separatie verschuift het draaipunt naar de tweede trap.
+Assemblage vereist ieder onderdeel uit het recept op de assemblagelocatie, een vrije bay en een beschikbare vlootpositie. De startcapaciteit is twee raketten inclusief assemblageboekingen en één afzonderlijke HIF-integratiepositie. Aankomst bij HIF maakt een voertuig lanceerklaar. HIF-uitbreidingen verhogen beide capaciteiten. De launch boekt kosten en wijst contract en raket in één actie toe. Na satellietvrijgave verwijdert de operatie de verbruikte raket uit de vloot en maakt ze het pad vrij. De contractstatus en missievoortgang worden samen met het kasboek bewaard.
 
-De kalender loopt op 1× met 72 spelminuten per echte seconde. Uitrol, countdown en ascent gebruiken vaste visuele snelheden en respecteren pauze. Opslag en presets gebruiken aparte sleutels. De klok pauzeert als het tabblad verborgen wordt. De fase in de save bepaalt de positie van het voertuig bij hervatten.
+## Wereld, vlucht en opslag
+
+De regio- en campusindeling blijft gebaseerd op de start-SVG en v0.3a.1. Wegen volgen de gerenderde terreindriehoeken. Het netwerk is toegankelijk via `roadNetwork(expansions)`. De cargorenderer loopt de verbonden wegsegmenten tussen de bestaande laadhoven af. De gekochte faciliteits-ID's worden in aankoopvolgorde opgeslagen en brengen bij laden de fysieke aanbouwen, interne upgrades en afgescheiden teststanden terug.
+
+De vlucht gebruikt een tijdlijn van 15 seconden voorbereiding en 45 seconden vlucht. De presentatielaag bepaalt baan, camera, telemetrie, motoreffecten, fairings en satelliet uit dezelfde voortgang. De atmosfeer loopt tijdens het volgen over in een procedurele ruimteachtergrond met aardkromming. Elke trackingsessie bewaart positie, kijkrichting, orbitdoel, zoom, standpunt en tijdsversnelling. Het einde van tracking herstelt de camera in één seconde. Een achtergrondmissie heeft geen invloed op de vrije camera.
+
+De save bewaart kalender, kapitaal, kasboek, uitbreidingen, voorraden, orders, actieve vracht, vloot, contracten, generatorstatus en missies. Concurrerende bestemmingen en betaalmomenten worden vanuit deze state afgewikkeld. De migratie van eerdere saves behoudt bestaande kas, betaalde uitbreidingen en lopende operaties. Een reeds betaalde legacy-vlucht volgt de nieuwe tijdlijn en behoudt de oorspronkelijke contractwaarde. Grafische kwaliteit, geluid en trackingvoorkeuren staan in afzonderlijke browseropslag.

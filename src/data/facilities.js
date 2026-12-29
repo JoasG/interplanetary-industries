@@ -1,4 +1,4 @@
-// Nominal capacity describes the physical installation. Production rates remain in the operations system.
+// Capacities include factory bays, warehouse storage bays and HIF integration positions.
 export const facilities = {
   engine: { name: 'Engine Factory', code: 'ENG-01', kind: 'hall', complex: 'works', width: 65, depth: 35, height: 11,
     capacity: 2, unit: 'engine bays', upgrade: { name: 'Engine annex', width: 37, depth: 35, dx: -1, cost: 5_000_000, gain: 1 } },

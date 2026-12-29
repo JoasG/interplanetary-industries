@@ -1,5 +1,26 @@
 # Voortgang
 
+## v0.3b · Lokale beoordelingsversie
+
+- Complete Falcon 9- en losse componentorders gebruiken dezelfde fabrieksbays en opslag. Raketorders reserveren voorraad, bestellen tekorten en wachten op alle leveringen voordat assemblage begint. Annexen en interne upgrades tellen mee voor de capaciteit.
+- Werkelijke vracht rijdt van de fabrieken naar assemblage en van assemblage naar HIF. De transporter erector verzorgt uitrol en oprichting. Rijtijd is vast per route en blijft gelijk op 100×.
+- Drie procedurele aanbiedingen, meerdere actieve contracten, LEO-payloadcontrole, 20% bij acceptatie en het restant bij satellietvrijgave. Maandlasten, uitbreidingsprijzen, startkapitaal en kasboek zijn verbonden met de operationele spelstatus.
+- De gescripte 60-secondenmissie loopt van uitrol tot satellietvrijgave, met hoogte, snelheid, missieklok en gesynthetiseerd lanceergeluid. Tracking volgt de tweede trap na separatie en herstelt de eerdere camera en tijdsversnelling bij stoppen of voltooien.
+- Acht Engelstalige hoofdmenu's, Settings, inklapbaar managementpaneel, cinematografische weergave en tijdelijke meldingen. Save v4 bewaart de volledige operatie in één lokaal slot met migratie, JSON import/export en pauze bij laden en tabbladwissel.
+
+### Spelwaarden
+
+De ontwerpwaarden voor 120 opslagunits, twee raketposities en 10.450 kg LEO-payload gelden als spelwaarden. De startfabrieken hebben twee bays per productiefunctie en de assemblage duurt 60 speldagen per raket. Wegtransport duurt 4 seconden voor fabrieksvracht en 9 seconden voor een complete raket. Een verlopen geaccepteerd contract boekt het voorschot terug zonder extra boete. De bestaande uitbreidingsprijzen en organische plaatsingsregels uit v0.3a.1 gelden. De productieplanning boekt eerst ruimte voor de ontbrekende kit zodat meerdere halve kits de opslag en assemblage niet kunnen blokkeren. De ruimteomgeving zit in een aparte presentatielaag binnen dezelfde Three.js-scène, zodat de baan en het orbitdoel doorlopen tijdens de overgang.
+
+### Controle
+
+- `pnpm test` en `pnpm build`. De 24 Node-tests omvatten de contract-, productie-, transport- en betalingscyclus, parallelle FIFO-orders, bestaande voorraad, volle opslag, onvoldoende kapitaal, annulering, uitbreiding, contractvernieuwing, overgewicht, alle tijdsstanden, maandkosten, save-migratie en herstel tijdens productie, transport en vlucht.
+- De kasstroomproef vanaf de echte startpositie kwam na drie lanceringen in het eerste jaar op $65,03M cash uit. Het minimum was $35,52M, met aan het einde nog een raket in assemblage en één onderweg naar HIF. De afzonderlijke capaciteitsproef leverde na aanloop zes lanceringen in het tweede jaar.
+
+- In geïsoleerd Chromium op 1440 × 900 en een Pages-projectpad is een nieuwe raket via fabricage, wegtransport en assemblage gelanceerd. De volledige sequentie liep in echte speeltijd door tot satellietvrijgave en de tweede betaling. De test controleerde ook draaien en zoomen, het volgen van de tweede trap, een voortijdige terugkeer, opnieuw volgen vanaf een ander standpunt en terugkeer na voltooiing. Een tweede missie voltooide op de achtergrond zonder camerabeweging.
+- De browsertest herlaadde tijdens fabricage, transport en een actieve missie. Ook de drie presets, de schermbediening, een organische aanbouw, een interne HIF-upgrade, een afgescheiden teststand, financiële blokkering na vroege uitbreidingen en de resetbevestiging zijn gecontroleerd. De verborgen-tabtest gebruikte een gecontroleerde browsergebeurtenis.
+- Beide browserproeven eindigden zonder gerapporteerde JavaScript- of WebGL-fouten. Beelden staan lokaal in `.browser/v03b-*.png`. De geluidsinstellingen zijn getest zonder beluistering. Andere browsers, andere apparaten en een prestatiebenchmark zijn buiten deze controle gebleven.
+
 ## v0.3a.1 · Lokale beoordelingsversie
 
 De vorige versie hergebruikte dezelfde hal voor alle productiefuncties en plaatste de volgende aanbouw tegen de laatst gekochte module. Losse terreinvlakjes en een plaatselijk begraven rail versterkten dat effect.

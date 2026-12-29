@@ -51,11 +51,13 @@
           <label class="site-nav">Camera location
             <select id="site-view" aria-label="Camera location"></select>
           </label>
-          <div class="view-tools" role="group" aria-label="Camera">
+          <div class="view-tools" role="group" aria-label="View controls">
+            <button type="button" data-action="panel" class="view-button" title="Toggle management panel" aria-label="Management panel" aria-pressed="true"><span data-icon="panel"></span></button>
             <button type="button" data-action="follow" class="view-button" title="Toggle vehicle tracking" aria-label="Track vehicle" aria-pressed="false" disabled><span data-icon="crosshair"></span></button>
             <button type="button" data-action="overview" class="view-button" title="Region overview (Home)" aria-label="Region overview"><span data-icon="expand"></span></button>
             <button type="button" data-action="cinematic" class="view-button" title="Cinematic mode (H, C, or Esc to restore)" aria-label="Cinematic mode"><span data-icon="cinematic"></span></button>
           </div>
+          <aside id="flight-hud" class="flight-hud" aria-label="Flight telemetry" hidden></aside>
           <div class="view-footer">
             <span><b>Drag</b> Orbit</span><span><b>Right drag</b> Pan</span><span><b>Scroll</b> Zoom</span><span><b>H</b> Hide HUD</span>
             <span id="view-mode" class="view-mode">SITE VIEW</span>
@@ -65,33 +67,30 @@
 
         <aside class="management" aria-label="Company management">
           <nav class="tabs" aria-label="Management sections">
-            <button type="button" data-tab="operations" aria-controls="panel"><span data-icon="operations"></span>Operations</button>
-            <button type="button" data-tab="fleet" aria-controls="panel"><span data-icon="rocket"></span>Fleet</button>
-            <button type="button" data-tab="facilities" aria-controls="panel"><span data-icon="facility"></span>Facilities</button>
-            <button type="button" data-tab="saves" aria-controls="panel"><span data-icon="save"></span>Saves</button>
+            <button type="button" data-tab="overview" aria-controls="panel">Overview</button>
+            <button type="button" data-tab="contracts" aria-controls="panel">Contracts</button>
+            <button type="button" data-tab="production" aria-controls="panel">Production</button>
+            <button type="button" data-tab="inventory" aria-controls="panel">Inventory</button>
+            <button type="button" data-tab="fleet" aria-controls="panel">Fleet</button>
+            <button type="button" data-tab="facilities" aria-controls="panel">Facilities</button>
+            <button type="button" data-tab="missions" aria-controls="panel">Missions</button>
+            <button type="button" data-tab="finances" aria-controls="panel">Finances</button>
           </nav>
-          <section id="panel" class="panel" aria-label="Operations"></section>
+          <section id="panel" class="panel" aria-label="Overview"></section>
           <div class="panel-footer">
             <span class="storage-status"><i></i><span id="storage-status">Local storage</span></span>
-            <span>v0.3a.1</span>
+            <button type="button" class="footer-settings" data-tab="settings" aria-controls="panel">Settings</button><span>v0.3b</span>
           </div>
         </aside>
       </main>
 
-      <section class="activity" aria-labelledby="activity-title">
-        <header class="activity-heading">
-          <h2 id="activity-title"><span data-icon="activity"></span>Activity log</h2>
-          <span>RECENT OPERATIONS</span>
-        </header>
-        <ol id="activity-log"></ol>
-      </section>
       <p class="toast" id="notice" role="status" hidden></p>
     </div>
 
     <dialog id="reset-dialog">
       <form method="dialog">
         <h2>Start a new game?</h2>
-        <p>This replaces your local save with a new game. You can export your current company from Saves first.</p>
+        <p>This replaces your local save with a new game. You can export your current company from Settings first.</p>
         <div class="dialog-actions">
           <button class="secondary" value="cancel" autofocus>Cancel</button>
           <button class="danger" value="reset">Reset game</button>

@@ -34,7 +34,7 @@ strong, b { font-weight: 650; }
 .game {
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: 76px minmax(505px, 1fr) 132px;
+  grid-template-rows: 76px minmax(505px, 1fr);
   max-width: 2560px;
   margin: 0 auto;
 }
@@ -223,9 +223,9 @@ strong, b { font-weight: 650; }
   border-left: 1px solid var(--line);
   background: var(--panel);
   display: grid;
-  grid-template-rows: 55px minmax(0, 1fr) 34px;
+  grid-template-rows: 74px minmax(0, 1fr) 34px;
 }
-.tabs { display: grid; grid-template-columns: 1.35fr .82fr 1.08fr .78fr; border-bottom: 1px solid var(--line); padding: 0 11px; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); padding: 0 11px; }
 .tabs button {
   position: relative;
   display: flex;
@@ -331,27 +331,6 @@ progress::-moz-progress-bar { background: var(--teal); border-radius: 3px; }
 .facility-card[data-highlight] { border-color: #629a96; }
 .actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 
-.activity { background: #101a22; border-top: 1px solid var(--line); padding: 12px 25px 10px; min-width: 0; }
-.activity-heading { display: flex; align-items: center; gap: 13px; border-bottom: 1px solid var(--line-soft); padding-bottom: 8px; }
-.activity-heading h2 { font-size: 12px; margin: 0; font-weight: 690; display: flex; align-items: center; gap: 7px; }
-.activity-heading svg { color: var(--teal); width: 15px; height: 15px; }
-.activity-heading > span { margin-left: auto; color: var(--muted); font: 9px var(--mono); letter-spacing: .12em; }
-.activity ol { margin: 0; padding: 0; list-style: none; }
-.activity li {
-  height: 23px;
-  display: grid;
-  grid-template-columns: 59px 7px minmax(100px, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #1b2b35;
-  font-size: 11px;
-}
-.activity time, .activity li strong { font: 10px var(--mono); }
-.activity time { color: var(--muted); }
-.activity li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.activity li i { width: 5px; height: 5px; border-radius: 50%; background: #748a95; }
-.activity li[data-kind="success"] i, .activity li[data-kind="ready"] i { background: var(--teal); }
-.activity li[data-kind="failed"] i, .activity li[data-kind="liftoff"] i { background: var(--amber); }
 .toast {
   position: fixed;
   z-index: 5;
@@ -386,7 +365,7 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
   .game { height: max(100dvh, 735px); }
 }
 @media (max-width: 920px) {
-  .game { grid-template-rows: 66px minmax(505px, 1fr) 132px; }
+  .game { grid-template-rows: 66px minmax(505px, 1fr); }
   .workspace { grid-template-columns: minmax(0, 1fr) 320px; }
   .topbar { padding: 0 16px; }
   .brand { padding-right: 16px; }
@@ -411,7 +390,7 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
   .management { border-left: 0; border-top: 1px solid var(--line); min-height: 400px; }
   .view-location { display: none; }
   .view-footer { flex-wrap: wrap; }
-  .activity { min-height: 140px; padding-left: 13px; padding-right: 13px; }
+
 }
 
 .view-title h1 { font-size: clamp(24px, 2.85vw, 45px); }
@@ -442,31 +421,10 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
   font: 600 12px "Avenir Next", "Segoe UI", system-ui, sans-serif;
   letter-spacing: 0;
 }
-.contract-list { display: grid; gap: 4px; margin: -4px 0 11px; }
-.contract-list button {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  text-align: left;
-  gap: 7px;
-  width: 100%;
-  border-radius: 4px;
-  padding: 6px 8px;
-  min-height: 30px;
-  background: #14212a;
-  border: 1px solid var(--line-soft);
-  color: var(--muted);
-  font-size: 11px;
-}
-.contract-list button span { font: 10px var(--mono); white-space: nowrap; }
-.contract-list button:hover, .contract-list button[aria-pressed="true"] { color: var(--accent); border-color: #487473; background: #1d383c; }
-.card .requirement { color: var(--amber); font-size: 11px; }
-.card .stage { color: var(--amber); margin-top: 12px; }
-.card .countdown { margin-top: 12px; color: var(--amber); font: 25px var(--mono); }
 .game.cinematic { display: block; min-height: 0; height: 100dvh; }
 .game.cinematic .workspace { display: block; height: 100%; }
 .game.cinematic .viewport { height: 100%; min-height: 0; }
-.game.cinematic .topbar, .game.cinematic .management, .game.cinematic .activity,
+.game.cinematic .topbar, .game.cinematic .management, .game.cinematic .flight-hud,
 .game.cinematic .view-header, .game.cinematic .site-nav, .game.cinematic .view-tools,
 .game.cinematic .view-footer, .game.cinematic .toast, .game.cinematic .viewport::after { display: none; }
 @media (max-width: 920px) { .site-nav { left: 15px; } }
@@ -492,3 +450,20 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
 }
 .expansion-offer small { display: block; color: var(--muted); margin-top: 3px; }
 .expansion-offer button { white-space: nowrap; }
+
+.tabs button { justify-content: center; padding-inline: 3px; white-space: nowrap; }
+.footer-settings { color: var(--muted); background: transparent; padding: 2px 6px; border: 0; cursor: pointer; }
+.footer-settings:hover, .footer-settings[aria-current="page"] { color: var(--accent); }
+.game.panel-hidden .workspace { grid-template-columns: minmax(0, 1fr); }
+.game.panel-hidden .management { display: none; }
+.flight-hud { position: absolute; z-index: 2; left: 23px; bottom: 104px; width: min(300px, calc(100% - 115px)); padding: 13px;
+  background: #101a22ed; border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: 12px; }
+.flight-hud strong { color: var(--accent); }
+.flight-hud .stats { margin: 4px 0; }
+.flight-hud .eyebrow { margin: 0 0 5px; }
+.warning { color: var(--amber); }
+.order-form { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
+.order-form button { grid-column: 1 / -1; }
+.field input[type="number"] { width: 100%; color: var(--text); background: #172531; border: 1px solid var(--line); padding: 8px; }
+.history summary { padding: 9px 0; cursor: pointer; color: var(--accent); }
+.history .stats { margin: 6px 0; }
