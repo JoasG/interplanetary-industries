@@ -1,9 +1,9 @@
 export const scenario = {
   calendarStart: '2010-06-07T08:00:00Z',
-  startingCash: 95_000_000,
-  initialSeed: 20100607,
-  minutesPerSecond: 12,
-  timeSpeeds: [0, 1, 5, 20],
+  startingCash: 50_000_000,
+  minutesPerSecond: 72,
+  preparationMinutesPerSecond: 15,
+  timeSpeeds: [0, 1, 5, 20, 100],
   countdownSeconds: 6,
   countdownMinutes: 1,
   flightSeconds: 15,
@@ -26,8 +26,8 @@ export const vehicles = {
 };
 
 export const preparationPlans = {
-  standard: { label: 'Standard checks', cost: 7_500_000, minutes: 180, reliability: 0.94 },
-  extended: { label: 'Extended checks', cost: 8_500_000, minutes: 300, reliability: 0.99 },
+  standard: { label: 'Standard checks', cost: 7_500_000, minutes: 180 },
+  extended: { label: 'Extended checks', cost: 8_500_000, minutes: 300 },
 };
 
 // Milestones as a fraction of the booked preparation time.
@@ -56,10 +56,3 @@ export const contracts = {
 
 export const defaultContractId = 'coastal-imaging';
 
-export const facilities = {
-  pad: { name: 'Launch Complex 01', role: 'Falcon 9 pad & transporter erector', code: 'LC-01' },
-  assembly: { name: 'Horizontal Integration', role: 'Payload and vehicle integration', code: 'HIF-01' },
-  propellant: { name: 'Propellant Farm', role: 'Ground storage & supply', code: 'GSE-01' },
-  factory: { name: 'Bayline Manufacturing', role: 'Stages, structures & final assembly', code: 'MFG-01' },
-  test: { name: 'Palmetto Engine Range', role: 'Merlin engine acceptance testing', code: 'ETS-01' },
-};

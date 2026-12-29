@@ -1,348 +1,359 @@
+import { productionHall, campusOffice, serviceWing } from './industrial-buildings.js';
 import * as THREE from 'three';
-import { earthLayout, launchRail } from '../worlds/earth-layout.js';
+import { facilities } from '../data/facilities.js';
+import { asRoadCurve, earthLayout } from '../worlds/earth-layout.js';
 import { bake, box, cylinder, label, member, mesh, seeded } from './model-tools.js';
-import { buildTransport } from './transport.js';
+import { buildRoad, buildTransport } from './transport.js';
 
-function subgroup(parent, x = 0, z = 0, angle = 0) {
+function asphalt(parent, material, width, depth, x = 0, z = 0) {
+  return box(parent, material, width, .13, depth, x, .025, z, false);
+}
+
+function lamp(group, m, x, z, height = 7) {
+  cylinder(group, m.steel, .081, .14, height, x, height / 2, z, 8);
+  member(group, m.steel, [x, height, z], [x, height + .15, z + 1.26], .074, true);
+  box(group, m.steel, .38, .14, .57, x, height + .13, z + 1.26);
+  box(group, m.whiteLine, .30, .047, .43, x, height + .055, z + 1.26);
+}
+
+function car(group, m, tint, x, z, angle) {
+  const car = new THREE.Group();
+  car.position.set(x, .18, z);
+  car.rotation.y = angle;
+  group.add(car);
+  box(car, tint, 1.82, .58, 4.36, 0, .565, 0);
+  box(car, m.glass, 1.52, .43, 2.06, 0, 1.05, -.15);
+  box(car, tint, 1.56, .10, 1.84, 0, 1.28, -.16);
+  for (const x of [-.81, .81]) for (const z of [-1.34, 1.34]) {
+    cylinder(car, m.tire, .32, .32, .24, x, .33, z, 10).rotation.z = Math.PI / 2;
+  }
+  for (const x of [-.59, .59]) {
+    box(car, m.whiteLine, .45, .16, .065, x, .69, 2.19);
+    box(car, m.hazard, .32, .12, .07, x, .69, -2.19);
+  }
+}
+
+function parking(group, m, x, z, count, seed) {
+  asphalt(group, m.asphaltDark, count * 2.62 + 1.4, 6.4, x, z - 1);
+  const random = seeded(seed);
+  const tints = [m.tank, m.zinc, m.steel, m.roof, m.dark];
+  for (let i = 0; i < count; i++) {
+    const px = x + (i - (count - 1) / 2) * 2.62;
+    box(group, m.whiteLine, .087, .016, 4.7, px - 1.32, .105, z - 1.33, false);
+    if (random() > .27) car(group, m, tints[Math.floor(random() * tints.length)], px, z - 1.26, Math.PI);
+  }
+}
+
+function branding(group, title, size, x, y, z) {
+  return label(group, title, { width: size, height: size * .15, x, y, z, background: '#263b44', color: '#edf0eb' });
+}
+
+function masts(group, m, x, z, height) {
+  const legs = [[-.88,-.88],[-.88,.88],[.88,.88],[.88,-.88]];
+  const at = (i, y) => [x + legs[i][0] * (1 - .67 * y / height), y, z + legs[i][1] * (1 - .67 * y / height)];
+  box(group, m.slab, 2.6, .35, 2.6, x, .18, z);
+  for (let side = 0; side < 4; side++) {
+    const next = (side + 1) % 4;
+    member(group, m.steel, at(side, .3), at(side, height), .13);
+    for (let y = .9; y < height - 3.75; y += 3.75) {
+      member(group, m.steel, at(side, y), at(next, y), .098);
+      member(group, m.steel, at(side, y), at(next, y + 3.75), .072);
+    }
+  }
+  cylinder(group, m.hazard, .23, .26, 1.09, x, height + .38, z, 8);
+  cylinder(group, m.silver, .043, .065, 2.65, x, height + 1.49, z, 8);
+}
+
+function guardrail(g,m,x,y,z,length) {
+  for(const height of [.53,1.04]) box(g,m.yellow,length,.072,.072,x,y+height,z);
+  const spans=Math.ceil(length/2);
+  for(let i=0;i<=spans;i++) box(g,m.steel,.09,1.1,.09,x+length*(i/spans-.5),y+.54,z);
+}
+function stair(g,m,x,z,rise,run,width) {
+  const count=Math.ceil(rise/.25);
+  for(let i=0;i<count;i++)box(g,m.steel,width,.13,run/count+.05,x,(i+1)*rise/count,z+i*run/count);
+  for(const side of [-1,1]) {
+    const xx=x+side*width/2;
+    member(g,m.steel,[xx,0,z],[xx,rise,z+run],.18);
+    member(g,m.yellow,[xx,1,z],[xx,rise+1,z+run],.07,true);
+  }
+}
+function launchPad(group, m) {
+  asphalt(group, m.concrete, 65, 65);
+  box(group, m.concrete, 23.8, 1.10, 20.7, 0, .60, 0);
+  box(group, m.dark, 11.6, .19, 9.7, 5.2, 1.23, 0);
+  for (const z of [-5.9, 5.9]) {
+    const wall = box(group, m.slab, 24.7, 2.10, 3.4, 1.4, 1.17, z);
+    wall.rotation.x = z < 0 ? -.14 : .14;
+    box(group, m.yellow, 19.5, .088, .088, .2, 2.37, z);
+  }
+  cylinder(group, m.steel, 3.06, 3.6, .83, 0, 2.035, 0, 32);
+  cylinder(group, m.dark, 2.68, 3.06, .22, 0, 2.34, 0, 30);
+  for (const [x, z, height] of [[-25, -24, 34], [27, -25, 34.8], [-25, 24, 34.4], [27, 24, 33.6]]) {
+    masts(group, m, x, z, height);
+  }
+  for (const [x, z] of [[21, 17], [-21, -16]]) {
+    box(group, m.slab, 5.4, 1.38, 4.15, x, .77, z);
+    box(group, m.silver, 5.6, .14, 4.34, x, 1.5, z);
+  }
+  for(const side of [-1,1]) {
+    const z=side*9.1;
+    box(group,m.concrete,27,1.8,4,3.3,1,z);
+    guardrail(group,m,4,1.94,z+side*1.7,24);
+    for(const x of [-7,1,9,16]) box(group,m.slab,1.3,2.3,3.4,x,1.18,z-side*1.7);
+  }
+  stair(group,m,17,15,1.96,-5,2);
+  // Elevated service-water tank, set back from the rail and transporter.
+  for(const dx of [-2,2]) for(const dz of [-2,2]) {
+    member(group,m.silver,[19+dx*1.5,.15,-17+dz*1.5],[19+dx,17,-17+dz],.26,true);
+    member(group,m.steel,[19+dx*1.37,5,-17+dz*1.37],[19-dx*1.16,12,-17+dz*1.16],.11);
+  }
+  cylinder(group,m.enamel,3.65,2.45,3.2,19,17.4,-17,32);
+  cylinder(group,m.enamel,3.65,3.65,2.6,19,20.3,-17,32);
+  mesh(group,new THREE.SphereGeometry(3.65,24,12),m.tank,19,21.5,-17).scale.y=.35;
+  for (const x of [-17, 18]) lamp(group, m, x, 27);
+  branding(group, 'LC–01', 5.2, 21, 2.05, 19.19);
+}
+
+function tankFarm(group, m, site, info, count) {
+  const { width: w, depth: d } = site;
+  asphalt(group, m.concrete, w, d);
+  for(const side of [-1,1]) {
+    box(group,m.slab,w,.63,.36,0,.37,side*(d/2-.23));
+    box(group,m.slab,.36,.63,d,side*(w/2-.23),.37,0);
+  }
+  if(site.form==='bulk') {
+    for(const side of [-1,1]) {
+      const z=side*d*.21;
+      cylinder(group,m.tank,1.95,1.95,w*.68,0,2.45,z,28).rotation.z=Math.PI/2;
+      for(const end of [-1,1]) {
+        mesh(group,new THREE.SphereGeometry(1.95,20,12),m.tank,end*w*.34,2.45,z).scale.x=.6;
+        box(group,m.slab,1,.95,3.5,end*w*.23,.5,z);
+      }
+    }
+    return;
+  }
+  const span = w > 33 ? w * .60 : w * .54;
+  const tier = d > 28 ? -5.0 : -1.6;
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * span / Math.max(1, count - 1);
+    const r = Math.min(i===0?4.6:3.1, w / (count * 2.95));
+    const h = info.height * (i===0?.85:1.13);
+    cylinder(group, m.slab, r + .32, r + .46, .42, x, .25, tier, 24);
+    cylinder(group, m.tank, r, r, h, x, .46 + h / 2, tier, 28);
+    mesh(group, new THREE.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      m.tank, x, .46 + h, tier).scale.y = .53;
+    cylinder(group, m.silver, r + .03, r + .03, .17, x, h * .85, tier, 26);
+    for(let y=1.6;y<h;y+=2) cylinder(group,m.silver,r+.035,r+.035,.10,x,y,tier,28);
+    const lx=x+r*.59,lz=tier+r*.83;
+    for(const dx of [-.26,.26]) box(group,m.steel,.055,h,.055,lx+dx,h/2+.5,lz+.14);
+    for(let y=.8;y<h+.4;y+=.48)box(group,m.steel,.57,.05,.06,lx,y,lz+.15);
+    member(group, m.pipe, [x, h * .51, tier + r], [x, 1.14, tier + r], .14, true);
+    member(group, m.pipe, [x, 1.14, tier + r], [x, 1.14, 3], .16, true);
+  }
+  member(group, m.pipe, [-span / 2 - 2, 1.14, 3], [span / 2 + 2, 1.14, 3], .23, true);
+  if (d > 27) {
+    const length = 9.0;
+    for (const x of [-w * .22, w * .21]) {
+      cylinder(group, m.tank, 1.34, 1.34, length, x, 1.77, 9.3, 22).rotation.z = Math.PI / 2;
+      for (const end of [-1, 1]) {
+        mesh(group, new THREE.SphereGeometry(1.34, 15, 9), m.tank, x + end * length / 2, 1.77, 9.3).scale.x = .55;
+        box(group, m.slab, .69, .62, 2.16, x + end * 2.46, .36, 9.3);
+      }
+    }
+  }
+}
+
+function testStand(group, m, site) {
+  asphalt(group, m.concrete, site.width, site.depth);
+  box(group, m.dark, 11.8, .19, 12.1, 0, .20, .8);
+  for (const x of [-7.65, 7.65]) {
+    box(group, m.slab, 3.4, 4.55, 11.7, x, 2.33, -.2);
+    box(group, m.steel, .63, 6.33, .74, x * .87, 7.29, -2.5);
+    member(group, m.steel, [x * .87, 4.75, 4.8], [x * .87, 10.31, -2.5], .28);
+    member(group, m.yellow, [x - 1.3, 5.4, -5.4], [x - 1.3, 5.4, 5.1], .068, true);
+    member(group, m.pipe, [x, 1.43, -5.6], [x, 7.0, -5.6], .21, true);
+    member(group, m.pipe, [x, 7.0, -5.6], [x * .45, 7.0, -4.8], .18, true);
+  }
+  box(group, m.steel, 14.8, .54, 4.81, 0, 10.5, -2.8);
+  box(group, m.roofWarm, 16.3, .22, 6.12, 0, 10.87, -2.8);
+  member(group, m.yellow, [-6.91, 11.76, .12], [6.91, 11.76, .12], .061, true);
+  for(const x of [-5.7,5.7]) {
+    for(const z of [-5.1,-.4]) {
+      box(group,m.steel,.37,15,.37,x,7.5,z);
+      for(let y=4;y<14;y+=3) member(group,m.silver,[x,y,z],[x,Math.min(y+3,15),-5.5-z],.18);
+    }
+    box(group,m.steel,3.6,.33,6.1,x,7.4,-2.8);
+    guardrail(group,m,x,7.57,.14,3.55);
+  }
+  box(group,m.steel,13,.4,5.7,0,14.85,-2.8);
+  guardrail(group,m,0,15.05,.08,13);
+  box(group,m.concrete,9,.48,6.4,0,1.3,3.5).rotation.x=.32;
+  stair(group,m,-7,4.9,4.58,-9.6,1.55);
+  branding(group, 'MERLIN', 5.1, 0, 10.69, .342);
+}
+
+function model(parent, m, site) {
+  const baseId = site.parentId ?? site.id;
+  const info = facilities[baseId];
   const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.rotation.y = angle;
+  group.position.set(site.x, site.y, site.z);
+  group.userData.facility = baseId;
   parent.add(group);
+  if (site.form && !['bulk','cryo','stand'].includes(site.form)) serviceWing(group,m,site);
+  else if (info.kind === 'hall') productionHall(group, m, site, baseId);
+  else if (info.kind === 'office') campusOffice(group, m, site, baseId);
+  else if (info.kind === 'pad') launchPad(group, m);
+  else if (info.kind === 'stand') testStand(group, m, site);
+  else if (info.kind === 'tanks') {
+    const gain = site.parentId ? info.upgrade.gain : info.capacity;
+    tankFarm(group, m, site, info, site.depth > 27 && gain > 2 ? gain - 2 : gain);
+  }
+  bake(group);
   return group;
 }
 
-function setSite(scene, id) {
-  const { x, y, z, angle } = earthLayout[id];
-  const body = subgroup(scene, x, z, angle);
-  body.position.y = y;
-  body.userData.facility = id;
-  return { body, details: subgroup(body) };
+function pavedAprons(scene, m) {
+  function surface(points, y, material = m.concrete) {
+    const outline = points.map(([x, z]) => new THREE.Vector2(x, -z));
+    const geometry = new THREE.ShapeGeometry(new THREE.Shape(outline));
+    geometry.rotateX(-Math.PI / 2);
+    const uv = geometry.attributes.uv, position = geometry.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 11, position.getZ(i) / 11);
+    mesh(scene, geometry, material, 0, y + .17, 0, false);
+  }
+  const prod = earthLayout.engine.y;
+  // Shared freight court and rounded entry throat. Smaller concrete pads sit
+  // on this continuous asphalt surface at roller doors and loading ramps.
+  surface([[750,798],[828,783],[852,780],[867,762],[971,763],[973,789],[944,797],[888,800],[863,819],[851,839],[867,854],[885,855],[888,874],[908,879],[909,896],[875,901],[849,882],[829,868],[804,887],[759,887],[754,862],[814,852],[829,840],[835,818],[818,830],[755,830]],prod-.095,m.asphaltDark);
+  surface([[804,913],[841,912],[854,907],[867,907],[869,934],[812,935]],prod-.095,m.asphaltDark);
+  surface([[753,802],[830,802],[841,786],[853,788],[842,812],[829,827],[770,827],[753,820]], prod);
+  surface([[866,769],[958,769],[966,779],[955,790],[886,791],[858,807],[845,813],[844,803]], prod);
+  surface([[886,865],[969,866],[970,832],[985,833],[987,872],[971,896],[904,898],[872,889],[853,879],[854,870]], prod);
+  surface([[764,858],[805,858],[818,851],[839,853],[836,867],[811,883],[770,883],[762,877]], prod);
+  surface([[810,915],[840,915],[862,921],[868,930],[818,933],[809,928]], prod);
+  const coast=earthLayout.hif.y;
+  surface([[2047,818],[2121,815],[2146,811],[2169,835],[2167,845],[2140,834],[2064,840],[2047,832]],coast);
+  surface([[2116,796],[2205,790],[2205,811],[2177,815],[2146,815],[2116,817]],coast,m.gravel);
+  surface([[2180,832],[2220,824],[2258,833],[2254,842],[2191,849]],coast);
+  surface([[2194,887],[2247,890],[2249,903],[2237,910],[2195,911],[2170,904]],coast);
+  surface([[2076,877],[2104,877],[2135,884],[2134,894],[2080,897]],coast);
+  const test=earthLayout.test_workshop.y;
+  surface([[774,1999],[811,1999],[832,1989],[850,1984],[853,1994],[818,2012],[783,2014]],test);
+  surface([[770,2018],[795,2016],[819,2012],[816,2022],[789,2032],[772,2030]],test);
+  surface([[878,2147],[912,2150],[915,2179],[881,2182],[877,2161]],test);
+  surface([[909,2027],[936,2026],[943,2035],[943,2059],[917,2061],[914,2040]],test);
 }
 
-function finish({ body, details }) {
-  // Detail geometry stays separate so distant campuses need only their major forms.
-  body.remove(details);
-  bake(body);
-  bake(details);
-  body.add(details);
-  return body;
-}
-
-function pavement(group, material, width, depth, x = 0, z = 0) {
-  box(group, material, width, .13, depth, x, .058, z, false);
-}
-
-function apron(group, material, points, height = .09) {
-  const contour = points.map(([x, z]) => new THREE.Vector2(x, -z));
-  const geometry = new THREE.ShapeGeometry(new THREE.Shape(contour));
-  geometry.rotateX(-Math.PI / 2);
-  const pos = geometry.attributes.position, uv = geometry.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 13, pos.getZ(i) / 13);
-  mesh(group, geometry, material, 0, height, 0, false);
-}
-
-function car(group, m, color, x, z, angle, truck = false) {
-  const model = subgroup(group, x, z, angle);
-  model.position.y = .14;
-  const length = truck ? 5.85 : 4.12;
-  const width = truck ? 2.18 : 1.77;
-  box(model, color, width, truck ? .73 : .55, length, 0, .59, 0);
-  box(model, m.glass, width * .86, .42, length * .53, 0, 1.03, -.29);
-  box(model, color, width * .89, .09, length * .40, 0, 1.28, -.41);
-  box(model, m.dark, width * .94, .18, .08, 0, .51, -length / 2);
-  for (const side of [-1, 1]) {
-    for (const axle of [-.32, .32]) {
-      cylinder(model, m.tire, .32, .32, .23, side * width * .47, .35, length * axle, 10).rotation.z = Math.PI / 2;
-    }
-    box(model, m.whiteLine, .34, .15, .06, side * width * .35, .63, -length / 2 - .03);
-    box(model, m.hazard, .28, .12, .06, side * width * .37, .63, length / 2 + .03);
+function trailer(g,m,x,z) {
+  box(g,m.steel,2.38,.42,10.3,x,1,z);
+  box(g,m.enamel,2.5,2.64,10.4,x,2.55,z);
+  box(g,m.roof,2.56,.12,10.5,x,3.91,z);
+  for(const side of [-1,1]) {
+    for(const dz of [-3.6,-2.5]) cylinder(g,m.tire,.5,.5,.31,x+side*1.11,.53,z+dz,14).rotation.z=Math.PI/2;
+    box(g,m.steel,.16,1,.16,x+side*.85,.51,z+3.4);
   }
 }
 
-function parking(group, m, x, z, count, angle, seed) {
-  const lot = subgroup(group, x, z, angle);
-  pavement(lot, m.asphaltDark, count * 2.96 + 5.4, 17.6);
-  const random = seeded(seed);
-  const colors = [m.tank, m.glass, m.dark, m.silver, m.roofWarm, m.hazard];
-  for (const row of [-1, 1]) {
-    for (let i = 0; i < count; i++) {
-      const offset = (i - (count - 1) / 2) * 2.96;
-      box(lot, m.whiteLine, .077, .012, 4.4, offset - 1.46, .133, row * 5.85, false);
-      if (random() > .33) car(lot, m, colors[Math.floor(random() * colors.length)],
-        offset + (random() - .5) * .32, row * 5.49, row === 1 ? 0 : Math.PI, random() > .87);
-    }
+function grounds(scene, m) {
+  pavedAprons(scene, m);
+  const equipment = new THREE.Group();
+  scene.add(equipment);
+  function yard(id) {
+    const site=earthLayout[id], g=new THREE.Group();
+    equipment.add(g); g.position.set(site.x, site.y+.19, site.z);
+    return g;
   }
+  const admin=yard('admin'); parking(admin,m,0,14.4,9,47);
+  const freight=yard('warehouse');
+  for(const x of [-10,-2,7]) {
+    for(const side of [-1,1]) box(freight,m.whiteLine,.12,.02,10,x+side*2,.05,21,false);
+  }
+  trailer(freight,m,-3.6,20);
+  const engines=yard('engine'); parking(engines,m,14,32,9,42);
+  lamp(engines,m,-25,30); lamp(engines,m,28,21);
+  const metal=yard('structures'); lamp(metal,m,38,33);
+  for(const z of [22.8,27.2]) {
+    for(const x of [14,23]) box(metal,m.steel,.65,.95,3,x,.48,z);
+    cylinder(metal,m.silver,1.3,1.3,14,18.5,2,z,32).rotation.z=Math.PI/2;
+    cylinder(metal,m.dark,1.14,1.14,.08,25.55,2,z,32).rotation.z=Math.PI/2;
+  }
+  const assembly=yard('assembly'); parking(assembly,m,-18,36,13,16);
+  for(const x of [10,23]) {box(assembly,m.yellow,.16,.03,15,x,.035,26,false);}
+  trailer(assembly,m,16,27);
+  // Crane runway and open-air cradle at the assembly dispatch door.
+  for(const z of [-13.4,2.8]) {
+    for(const x of [42,51])box(assembly,m.steel,.43,10.6,.48,x,5.3,z);
+    box(assembly,m.hazard,10.2,.72,.56,46.6,10.8,z);
+  }
+  box(assembly,m.hazard,.85,.85,17.1,48,11.44,-5.3);
+  box(assembly,m.steel,1.6,.64,1.25,48,10.91,-4.8);
+  for(const z of [-5.1,-4.5])member(assembly,m.dark,[48,10.6,z],[48,7.2,z],.05,true);
+  box(assembly,m.yellow,.42,.55,.72,48,7.06,-4.8);
+  const control=yard('launch_control'); parking(control,m,1,16,8,66);
+  const hif=yard('hif'); parking(hif,m,-16,23,10,78);
+  // Survey aerial and two exterior equipment cabinets at the operations block.
+  for(const x of [-5,-2.8]){
+    box(control,m.slab,1.6,.24,1.3,x,.15,-6.2);
+    box(control,m.steel,1.24,2.1,1,x,1.25,-6.2);
+  }
+  const workshop=yard('test_workshop'); parking(workshop,m,-3,19,6,74);
+  const range=yard('test_control'); parking(range,m,0,-12,5,45);
+  // Low trapezoidal planted banks along the rear test yard.
+  const stand=yard('merlin_test');
+  for(const [x,z,length] of [[1,15,37],[17,0,23]]) {
+    const bank=mesh(stand,new THREE.CylinderGeometry(1,1.8,3.1,4,1,false,Math.PI/4),m.turf,x,1.45,z);
+    bank.scale.set(length*.42,1,3.4); if(x===17)bank.rotation.y=Math.PI/2;
+  }
+  const rack=yard('launch_tanks');
+  for(const z of [-5,1.5]) {
+    const x=-17;
+    box(rack,m.slab,4.2,.36,3.8,x,.26,z);
+    box(rack,m.steel,2.5,1.3,1.65,x,1.1,z);
+    member(rack,m.pipe,[x,1.5,z],[x,1.5,4],.24,true);
+  }
+  for(const z of [1,6])box(rack,m.silver,6,.18,.18,-16,3.48,z);
+  for(const dx of [-2.7,2.7])for(const z of [1,6])box(rack,m.steel,.16,3.45,.16,-16+dx,1.72,z);
+  box(rack,m.roof,6.3,.22,6.2,-16,3.69,3.5);
+  // Pipe bridge enters the pad yard from the storage compound.
+  for(const dx of [-.68,0,.68]) member(rack,m.pipe,[dx,3.35,-14],[dx,3.35,-48],.22,true);
+  for(let dz=-46;dz<-14;dz+=7) {
+    for(const dx of [-1.4,1.4])box(rack,m.steel,.22,3.2,.22,dx,1.6,dz);
+    box(rack,m.silver,3.1,.2,.3,0,3.15,dz);
+  }
+  bake(equipment);
 }
 
-function lamp(group, m, x, z, height = 8) {
-  cylinder(group, m.steel, .064, .14, height, x, height / 2, z, 8);
-  member(group, m.steel, [x, height, z], [x, height + .25, z + 1.48], .067, true);
-  box(group, m.dark, .35, .15, .62, x, height + .24, z + 1.5);
-}
-
-function fence(group, m, [x1, z1], [x2, z2]) {
-  const posts = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 4.9);
-  for (let i = 0; i <= posts; i++) {
-    const t = i / posts;
-    box(group, m.steel, .078, 2.12, .078, THREE.MathUtils.lerp(x1, x2, t), 1.07,
-      THREE.MathUtils.lerp(z1, z2, t));
-  }
-  for (const y of [.19, 1.08, 2.08]) member(group, m.steel, [x1, y, z1], [x2, y, z2], .028);
-}
-
-function lattice(group, m, x, z, height) {
-  const foot = 1.35;
-  const corners = [[-foot, -foot], [-foot, foot], [foot, foot], [foot, -foot]];
-  const at = (index, y) => [x + corners[index][0] * (1 - .73 * y / height), y, z + corners[index][1] * (1 - .73 * y / height)];
-  box(group, m.slab, 4.1, .52, 4.1, x, .24, z);
-  for (let side = 0; side < 4; side++) {
-    const next = (side + 1) % 4;
-    member(group, m.steel, at(side, .45), at(side, height), .145);
-    for (let y = 1.4; y < height - 3.8; y += 3.65) {
-      member(group, m.steel, at(side, y), at(next, y), .095);
-      member(group, m.steel, at(side, y), at(next, y + 3.65), .071);
-    }
-  }
-  cylinder(group, m.hazard, .27, .33, 1.14, x, height + .18, z, 8);
-  cylinder(group, m.silver, .043, .072, 3.5, x, height + 1.91, z, 8);
-}
-
-function launchPad(scene, m) {
-  const site = setSite(scene, 'pad');
-  const { body, details } = site;
-  apron(body, m.concrete, [[-58, -31], [-39, -49], [44, -48], [60, -26], [57, 34], [39, 43],
-    [17, 43], [9, 54], [-13, 54], [-22, 38], [-56, 32]]);
-  pavement(body, m.asphaltDark, 50, 26, 38, 29);
-  box(body, m.slab, 23.5, 1.08, 29.5, 0, .62, -5.6);
-  box(body, m.dark, 8.2, .22, 28.5, 0, 1.19, -10.0);
-  for (const x of [-5.3, 5.3]) box(body, m.concrete, 2.5, 2.38, 19.5, x, 1.18, -.4);
-  const rim = launchRail.deckY - earthLayout.pad.y;
-  cylinder(body, m.steel, 3.18, 3.62, .83, 0, rim - .415, 0, 27);
-  cylinder(body, m.dark, 2.69, 3.18, .26, 0, rim - .13, 0, 27);
-  for (const x of [-2.4, 2.4]) for (const z of [-2.4, 2.4]) box(details, m.silver, .49, .49, .68, x, rim - .15, z);
-  for (const x of [-10.2, 10.2]) {
-    box(details, m.yellow, .12, .02, 25, x, .112, 14, false);
-    box(details, m.steel, .26, .47, 11, x, 1.48, -.6);
-  }
-  for (const [x, z, h] of [[-45, -37, 37], [46, -34, 39], [41, 28, 35], [-45, 28, 36]]) lattice(body, m, x, z, h);
-  for (const [x, z] of [[-35, -17], [30, 15], [21, 33]]) lamp(details, m, x, z, 9.5);
-
-  const support = subgroup(body, 36, 7, .12);
-  shed(support, support, m, 13, 4.1, 8.6, 0, 0, 'LC–01');
-  fence(details, m, [-57, -34], [-42, -50]);
-  fence(details, m, [-42, -50], [47, -49]);
-  fence(details, m, [-57, -34], [-60, 33]);
-  fence(details, m, [47, -49], [61, -28]);
-  for (const [x, z] of [[-35, -30], [33, -16], [27, 21]]) {
-    box(body, m.slab, 4.6, .73, 2.9, x, .4, z);
-    box(details, m.steel, 3.4, 1.11, 2.1, x, 1.26, z);
-  }
-  car(details, m, m.tank, 49, 26, 1.57, true);
-  return finish(site);
-}
-
-function tankFarm(scene, m) {
-  const site = setSite(scene, 'propellant');
-  const { body, details } = site;
-  apron(body, m.concrete, [[-29, -21], [-20, -27], [28, -24], [27, 21], [10, 25], [-30, 20]]);
-  for (const x of [-24, 23]) box(body, m.slab, .68, .69, 42, x, .36, -1.2);
-  for (const z of [-22, 20]) box(body, m.slab, 47, .69, .68, -.5, .36, z);
-  for (const [x, h, r] of [[-14, 14.8, 3.45], [-4.6, 15.6, 3.45], [5.1, 13.2, 3.32], [14.5, 10.1, 2.94]]) {
-    cylinder(body, m.slab, r + .38, r + .52, .47, x, .24, -10);
-    cylinder(body, m.tank, r, r, h, x, h / 2 + .45, -10, 31);
-    mesh(body, new THREE.SphereGeometry(r, 24, 9, 0, Math.PI * 2, 0, Math.PI / 2),
-      m.tank, x, h + .45, -10).scale.y = .38;
-    for (const y of [2.4, h - .64]) cylinder(details, m.silver, r + .038, r + .038, .10, x, y, -10, 30);
-    member(details, m.pipe, [x, h + .63, -10 + r], [x, 1.45, -10 + r], .125, true);
-    member(details, m.pipe, [x, 1.45, -10 + r], [x, 1.45, 0], .13, true);
-  }
-  for (const [x, z, length] of [[-12, 8, 9.7], [-12, 14, 9.7], [5, 11, 10.6]]) {
-    cylinder(body, m.tank, 1.42, 1.42, length, x, 1.86, z).rotation.z = Math.PI / 2;
-    for (const side of [-1, 1]) {
-      mesh(body, new THREE.SphereGeometry(1.42, 15, 10), m.tank, x + side * length / 2, 1.86, z).scale.x = .55;
-      box(body, m.slab, .72, .85, 2.25, x + side * 2.87, .43, z);
-    }
-  }
-  for (const y of [1.42, 1.86]) {
-    member(details, m.pipe, [-28, y, 0], [20, y, 0], .16, true);
-    member(details, m.pipe, [20, y, 0], [20, y, 17], .14, true);
-  }
-  for (let x = -24; x <= 20; x += 5.5) box(details, m.steel, .24, 1.79, .37, x, .91, 0);
-  box(body, m.dark, 6.8, 2.7, 4.5, 16, 1.39, 14);
-  label(details, 'GROUND SYSTEMS', { width: 5.5, height: .9, x: 16, y: 1.9, z: 16.27 });
-  fence(details, m, [-27, -25], [28, -25]);
-  fence(details, m, [28, -25], [28, 23]);
-  return finish(site);
-}
-
-function shed(group, details, m, width, height, depth, x, z, title, { doorOpen = false, roof = m.roof } = {}) {
-  const front = z + depth / 2;
-  const doorW = Math.min(width * .52, doorOpen ? 15.2 : 29);
-  const doorH = height * .64;
-  box(group, m.slab, width + .85, .39, depth + 1.3, x, .20, z);
-  if (doorOpen) {
-    const wall = (width - doorW) / 2;
-    for (const side of [-1, 1]) {
-      box(group, m.zinc, .46, height, depth, x + side * width / 2, height / 2 + .39, z);
-      box(group, m.zinc, wall, height, .5, x + side * (doorW / 2 + wall / 2), height / 2 + .39, front);
-    }
-    box(group, m.zinc, width, height, .44, x, height / 2 + .39, z - depth / 2);
-    box(group, m.zinc, doorW, height - doorH, .5, x, (height + doorH) / 2 + .39, front);
-    box(group, m.dark, width - .75, .035, depth - .48, x, .42, z - .25, false);
-    for (const side of [-1, 1]) box(details, m.yellow, .19, doorH, .31, x + side * (doorW / 2 - .1), doorH / 2 + .39, front + .17);
-  } else {
-    box(group, m.zinc, width, height, depth, x, height / 2 + .39, z);
-    box(group, m.dark, doorW + .7, doorH + .45, .32, x, doorH / 2 + .41, front);
-    box(group, m.steel, doorW, doorH, .30, x, doorH / 2 + .39, front + .145);
-    for (let y = .74; y < doorH + .34; y += .58) box(details, m.silver, doorW, .025, .04, x, y, front + .312, false);
-  }
-  const slope = .069;
-  for (const side of [-1, 1]) {
-    const canopy = box(group, roof, width / 2 + .57, .21, depth + 1.48, x + side * width / 4,
-      height + .48 + width * slope / 4, z);
-    canopy.rotation.z = -side * slope;
-    box(group, m.silver, .19, .28, depth + 1.49, x + side * (width / 2 + .23), height + .41, z);
-    const edge = x + side * width / 2;
-    box(details, m.steel, .23, height - .36, .12, edge, height / 2 + .49, front + .18);
-    if (height > 6) box(details, m.glass, .13, height * .081, depth * .77, edge + side * .24, height * .77, z);
-    for (let dz = -depth * .39; dz < depth * .46; dz += 5.5) {
-      box(details, m.silver, .2, height - .47, .12, edge + side * .25, height / 2 + .55, z + dz);
-    }
-    box(details, m.hazard, .15, 1.13, .15, x + side * (doorW / 2 + .71), .69, front + .81);
-    box(details, m.dark, 1.23, 2.19, .20, x + side * (width / 2 - 2.18), 1.53, front + .09);
-  }
-  box(group, m.silver, .41, .26, depth + 1.48, x, height + .55 + width * slope / 2, z);
-  if (title) label(details, title, {
-    width: Math.min(width * .64, 27), height: Math.min(width * .106, 4.3),
-    x, y: height - .45, z: front + .272,
-  });
-  return { roofY: height + .7 + width * slope / 2, front };
-}
-
-function roofEquipment(group, m, x, y, z) {
-  box(group, m.silver, 3.05, .69, 2.1, x, y + .27, z);
-  box(group, m.dark, 2.80, .11, 1.78, x, y + .63, z);
-  for (const side of [-1, 1]) cylinder(group, m.steel, .49, .49, .067, x + side * .71, y + .719, z, 12);
-}
-
-function container(group, m, x, z, material) {
-  box(group, material, 2.44, 2.57, 6.05, x, 1.38, z);
-  for (const side of [-1, 1]) box(group, m.silver, .115, 2.57, .085, x + side * 1.12, 1.38, z + 3.036);
-}
-
-function assemblyHall(scene, m) {
-  const site = setSite(scene, 'assembly');
-  const { body, details } = site;
-  apron(body, m.concrete, [[-58, -33], [-37, -49], [41, -48], [64, -25], [61, 58],
-    [36, 63], [19, 62], [-14, 78], [-55, 66]]);
-  const main = shed(body, details, m, 49, 13.8, 69, 0, 0, 'HORIZONTAL INTEGRATION', { doorOpen: true });
-  const utility = subgroup(body, 35, -9, -.11);
-  const utilityDetail = subgroup(details, 35, -9, -.11);
-  shed(utility, utilityDetail, m, 15.8, 6.4, 35, 0, 0, 'WORKSHOP', { roof: m.roofWarm });
-  for (const z of [-22, -9, 12, 23]) roofEquipment(details, m, 1.8, main.roofY - .1, z);
-  for (const x of [-6.4, 6.4]) {
-    box(details, m.yellow, .15, .016, 24, x, .115, 49, false);
-    for (let z = 57; z < 64; z += 1.06) box(details, m.whiteLine, 2.5, .014, .11, x, .114, z, false);
-  }
-  for (const [x, z] of [[-34, 21], [-37, 21], [-40, 21], [45, 36], [48, 36]]) container(details, m, x, z, x % 2 ? m.hazard : m.silver);
-  parking(details, m, -36, -20, 7, .10, 314);
-  car(details, m, m.tank, 28, 33, .85, true);
-  lamp(details, m, -29, 34, 9.1);
-  lamp(details, m, 37, 40);
-  return finish(site);
-}
-
-function factory(scene, m) {
-  const site = setSite(scene, 'factory');
-  const { body, details } = site;
-  apron(body, m.asphaltDark, [[-128, -60], [-100, -84], [70, -84], [119, -65],
-    [128, -26], [116, 87], [77, 102], [-99, 103], [-133, 71]]);
-  pavement(body, m.concrete, 172, 65, -5, 35);
-  const hall = shed(body, details, m, 98, 14.3, 73, -45, -19, 'BAYLINE MANUFACTURING');
-  shed(body, details, m, 51, 10.3, 62, 53, -20, 'STAGE SYSTEMS', { roof: m.roofWarm });
-  const annex = subgroup(body, 93, -23, .14);
-  const annexDetail = subgroup(details, 93, -23, .14);
-  shed(annex, annexDetail, m, 16, 6.1, 36, 0, 0, 'RECEIVING');
-  const office = subgroup(body, -72, 39, -.13);
-  const officeDetail = subgroup(details, -72, 39, -.13);
-  shed(office, officeDetail, m, 40, 5.1, 15, 0, 0, 'ENGINEERING', { roof: m.roofWarm });
-  box(officeDetail, m.glass, 29, 1.22, .31, 0, 3.7, 7.72);
-
-  for (const x of [-76, -59, -35, -18]) roofEquipment(details, m, x, hall.roofY - .92, -25);
-  for (const z of [-37, -20, -2]) roofEquipment(details, m, 53, 12.60, z);
-  parking(details, m, -81, 75, 14, -.11, 294);
-  parking(details, m, -23, 76, 11, .13, 431);
-  parking(details, m, 68, 67, 11, .07, 917);
-  for (const [x, z] of [[-107, 40], [-44, 70], [8, 63], [45, 58], [96, 48], [108, -43]]) lamp(details, m, x, z, 9);
-  for (const [x, z] of [[28, 45], [31, 45], [34, 45], [88, 17], [91, 17], [98, 24]]) container(details, m, x, z, x % 2 ? m.roofWarm : m.hazard);
-  for (const [x, z, yaw] of [[15, 34, 0], [89, 49, .69], [108, -1, -.43]]) car(details, m, m.tank, x, z, yaw, true);
-  fence(details, m, [-99, -86], [67, -86]);
-  fence(details, m, [67, -86], [124, -66]);
-  return finish(site);
-}
-
-function berm(group, m, x, z, width, depth, height, angle) {
-  const hill = subgroup(group, x, z, angle);
-  const ground = new THREE.CylinderGeometry(1, 1, 1, 20, 1, false);
-  const positions = ground.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const y = positions.getY(i);
-    const size = y > 0 ? .50 : 1;
-    positions.setXYZ(i, positions.getX(i) * size * width / 2, (y + .5) * height, positions.getZ(i) * size * depth / 2);
-  }
-  ground.computeVertexNormals();
-  mesh(hill, ground, m.turf, 0, 0, 0, false);
-}
-
-function engineRange(scene, m) {
-  const site = setSite(scene, 'test');
-  const { body, details } = site;
-  apron(body, m.gravel, [[-109, -55], [-76, -79], [26, -76], [101, -50], [106, 40], [62, 79], [-89, 76], [-114, 43]]);
-  pavement(body, m.concrete, 44, 47, -23, -35);
-  pavement(body, m.asphalt, 75, 14, -5, 35);
-  berm(body, m, -80, -31, 26, 81, 6.2, .16);
-  berm(body, m, 21, -64, 88, 24, 7.1, -.09);
-  berm(body, m, 43, 9, 32, 63, 5.0, -.38);
-  const stand = subgroup(body, -24, -41, 0);
-  for (const x of [-6.9, 6.9]) {
-    box(stand, m.slab, 2.9, 6.9, 14.3, x, 3.45, 0);
-    box(stand, m.steel, 1.24, 5.2, 1.41, x, 9.1, -3);
-  }
-  box(stand, m.dark, 11.6, .28, 16.7, 0, .27, 3);
-  box(stand, m.steel, 15.1, 1.04, 4.4, 0, 11.58, -3);
-  box(stand, m.roofWarm, 16.4, .31, 8.2, 0, 12.27, -2.5);
-  for (const x of [-6, 6]) {
-    member(details, m.silver, [x - 24, 2.9, -34], [x - 24, 2.9, -19], .17, true);
-    member(details, m.steel, [x - 24, 2.9, -19], [x - 24, 7.9, -41], .21);
-  }
-  const control = subgroup(body, 57, 44, -.14);
-  const controlDetail = subgroup(details, 57, 44, -.14);
-  shed(control, controlDetail, m, 28, 5.1, 16, 0, 0, 'RANGE CONTROL', { roof: m.roofWarm });
-  shed(body, details, m, 24, 6.1, 21, -62, 52, 'MERLIN SERVICE');
-  parking(details, m, 55, 63, 8, -.14, 607);
-  for (const [x, z] of [[-58, -33], [8, -24], [34, 48]]) lamp(details, m, x, z);
-  for (const x of [18, 24, 30]) {
-    cylinder(body, m.tank, 1.58, 1.58, 7.35, x, 2, -15, 19).rotation.z = Math.PI * .5;
-    for (const end of [-1, 1]) mesh(body, new THREE.SphereGeometry(1.57, 14, 8), m.tank, x + end * 3.7, 2, -15).scale.x = .47;
-  }
-  fence(details, m, [-102, -55], [-80, -79]);
-  fence(details, m, [-80, -79], [22, -79]);
-  fence(details, m, [22, -79], [104, -49]);
-  car(details, m, m.hazard, -49, 37, .81, true);
-  return finish(site);
+function disposeGroup(group) {
+  group.removeFromParent();
+  group.traverse(object => object.geometry?.dispose());
 }
 
 export function buildSpaceport(scene, materials, surfaceHeight) {
   buildTransport(scene, materials, surfaceHeight);
-  const sites = {
-    pad: launchPad(scene, materials), propellant: tankFarm(scene, materials),
-    assembly: assemblyHall(scene, materials), factory: factory(scene, materials), test: engineRange(scene, materials),
-  };
+  grounds(scene, materials);
+  const base = Object.values(earthLayout).map(site => model(scene, materials, site));
+  const built = new Map();
+  const hif = earthLayout.hif;
+  const door = box(scene, materials.steel, .18, 6.45, 9.4, hif.x + hif.width / 2 + .10, 0, hif.z);
   return {
-    sites: Object.values(sites),
-    update(camera, preset) {
-      for (const group of Object.values(sites)) group.children.at(-1).visible =
-        camera.position.distanceTo(group.position) < preset.detailDistance;
+    get sites() { return [...base, ...Array.from(built.values(), item => item.building)]; },
+    setDoor(fraction) { door.position.y = hif.y + .40 + 6.45 / 2 + fraction * 6.45; },
+    sync(expansions) {
+      const planned=new Map(expansions.filter(site=>!site.internal).map(site=>[site.id,site]));
+      for (const [id, { building, access, plan }] of built) {
+        const next=planned.get(id);
+        if(next===plan || (next && JSON.stringify(next)===JSON.stringify(plan))) continue;
+        disposeGroup(building);
+        if (access) disposeGroup(access);
+        built.delete(id);
+      }
+      for (const site of expansions) {
+        if (site.internal || built.has(site.id)) continue;
+        const building = model(scene, materials, site);
+        const access = site.road ? buildRoad(scene, materials, surfaceHeight, asRoadCurve(site.road)) : null;
+        built.set(site.id, { building, access, plan:site });
+      }
     },
   };
 }

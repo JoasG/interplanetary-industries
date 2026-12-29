@@ -1,0 +1,7 @@
+# World layout
+## REQUIRED
+Fictieve Gulf Range: vlakke kust met lichte duinen, wetlands, plassen, natuurlijke gras-/zand-/grondovergangen en verspreide begroeiing. Productie noordwest, launch noordoost aan zee, test zuidwest; één slingerende hoofdweg west-oost met aftakkingen. Geen openbare toegangsweg, security gates, zichtbaar grid of rechthoekige kavels. Geen overlap gebouwen/wegen. Alle complexen herkenbaar in één overview. Hoofdtankfarm bij launch, kleine aparte bij test. Uitbreiding direct aan bestaande gebouwen of binnen hetzelfde complex, niet in zichtbare uitbreidingsvakken. Gevaarlijke engine/stage teststands gescheiden, ook na uitbreiding; controle buiten gevaarzone. Hydrostatic tank tests kunnen dichterbij; cryogenic/destructive tests hebben eigen buffer. Geen verplaatsing/sloop op aarde.
+## FLEXIBLE
+Wereld circa 6000×6000 m, actief gebied circa 3100×3000 m; productie-launch circa 1300 m, productie-test circa 1200 m (laatste voorstel). Hoofdweg 8 m, intern 6 m. SVG gebruikt 1 unit = 1 m; afstanden tussen complexcentra, niet tussen randen. Organische plaatsing belangrijker dan exacte meters. Hidden irregular candidate placements, check footprints, road clearance, terrain, safety buffers; deterministic IDs. Extend roads automatically. Geen echte engineering safety claim. SVG mature is illustratief, geen eindlimiet. Concept overview is niet schaalvast; labels daarin niet leidend. Start eenvoudiger dan mature. Geen Starship infrastructuur hier.
+## DEFERRED
+Starbase als afzonderlijke locatie, verdere Earth sites, vrije Mars plaatsing.

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3100 3000" width="1240" height="1200">
+<rect width="3100" height="3000" fill="#b9c9a5"/>
+<path d="M2780 0 Q2670 500 2770 1000 T2750 2000 Q2670 2500 2800 3000 H3100 V0Z" fill="#83b5c7"/>
+<path d="M2780 0 Q2670 500 2770 1000 T2750 2000 Q2670 2500 2800 3000" fill="none" stroke="#ded5b4" stroke-width="35"/>
+<ellipse cx="400" cy="300" rx="200" ry="100" fill="#91aa86"/>
+<ellipse cx="1550" cy="550" rx="230" ry="130" fill="#91aa86"/>
+<ellipse cx="1550" cy="2050" rx="200" ry="120" fill="#91aa86"/>
+<ellipse cx="400" cy="2600" rx="170" ry="90" fill="#91aa86"/>
+<ellipse cx="2400" cy="2200" rx="130" ry="220" fill="#91aa86"/>
+<path d="M1500 800 q120 -90 210 0 t-40 120 q-180 60 -170 -120" fill="#8daeb0"/>
+<path d="M1700 1750 q120 -90 210 0 t-40 120 q-180 60 -170 -120" fill="#8daeb0"/>
+<path d="M400 1500 q120 -90 210 0 t-40 120 q-180 60 -170 -120" fill="#8daeb0"/>
+<path d="M0 1450 Q600 1390 1200 1450 T2300 1430 Q2500 1400 2670 1440" fill="none" stroke="#777f7b" stroke-width="8"/>
+<path d="M850 1420 Q850 1200 850 950 L850 790 M2150 1435 Q2150 1150 2150 950 L2150 790 M1050 1430 Q850 1650 850 1900 L850 2020" fill="none" stroke="#777f7b" stroke-width="6"/>
+<path d="M850 790 H825 V805 H760 M850 815 H875 M850 870 H825 M2150 805 H2120 M2150 850 H2230 M2150 880 H2100 M850 1985 H810 M850 2020 H790 M850 2020 H930" fill="none" stroke="#858a84" stroke-width="6"/>
+<circle cx="930" cy="2047" r="100" fill="#d7a35f" fill-opacity=".12" stroke="#a58049" stroke-width="3" stroke-dasharray="12 9"/>
+<circle cx="1160" cy="2157" r="100" fill="#d7a35f" fill-opacity=".12" stroke="#a58049" stroke-width="3" stroke-dasharray="12 9"/>
+<circle cx="942" cy="2360" r="100" fill="#d7a35f" fill-opacity=".12" stroke="#a58049" stroke-width="3" stroke-dasharray="12 9"/>
+<circle cx="1222" cy="2462" r="150" fill="#d7a35f" fill-opacity=".12" stroke="#a58049" stroke-width="3" stroke-dasharray="12 9"/>
+<path d="M760 805 H680 M965 815 H1065 M850 940 H955 M2150 740 H2120 M2230 850 H2430 V825 M2430 850 V960 M850 2020 V2400 H930 M850 2120 H1160 V2150 M850 2400 H1220 V2450" fill="none" stroke="#858a84" stroke-width="6"/>
+<rect x="760" y="770" width="65" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Engine: 65 × 35 m</title></rect>
+<rect x="875" y="760" width="90" height="40" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Structures: 90 × 40 m</title></rect>
+<rect x="875" y="825" width="80" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Assembly: 80 × 35 m</title></rect>
+<rect x="790" y="840" width="35" height="25" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Warehouse: 35 × 25 m</title></rect>
+<rect x="800" y="885" width="25" height="15" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Admin: 25 × 15 m</title></rect>
+<rect x="2200" y="770" width="65" height="65" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Pad 1: 65 × 65 m</title></rect>
+<rect x="2050" y="790" width="70" height="30" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>HIF: 70 × 30 m</title></rect>
+<rect x="2200" y="865" width="45" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Tank farm: 45 × 35 m</title></rect>
+<rect x="2080" y="865" width="20" height="15" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Launch control: 20 × 15 m</title></rect>
+<rect x="920" y="2040" width="20" height="15" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Merlin stand: 20 × 15 m</title></rect>
+<rect x="780" y="1980" width="30" height="20" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Workshop: 30 × 20 m</title></rect>
+<rect x="900" y="2080" width="25" height="20" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Test tanks: 25 × 20 m</title></rect>
+<rect x="775" y="2030" width="15" height="10" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Test control: 15 × 10 m</title></rect>
+<rect x="680" y="770" width="65" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Engine annex: 65 × 35 m</title></rect>
+<rect x="975" y="760" width="90" height="40" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Structures annex: 90 × 40 m</title></rect>
+<rect x="875" y="900" width="80" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Assembly 2: 80 × 35 m</title></rect>
+<rect x="740" y="875" width="35" height="25" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Warehouse 2: 35 × 25 m</title></rect>
+<rect x="2400" y="760" width="65" height="65" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Pad 2: 65 × 65 m</title></rect>
+<rect x="2050" y="720" width="70" height="30" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>HIF 2: 70 × 30 m</title></rect>
+<rect x="2300" y="865" width="45" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Extra tanks: 45 × 35 m</title></rect>
+<rect x="2400" y="960" width="85" height="85" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Landing zone: 85 × 85 m</title></rect>
+<rect x="2250" y="980" width="80" height="35" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Refurbishment: 80 × 35 m</title></rect>
+<rect x="1150" y="2150" width="20" height="15" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Engine stand 2: 20 × 15 m</title></rect>
+<rect x="930" y="2350" width="25" height="20" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Vacuum stand: 25 × 20 m</title></rect>
+<rect x="1200" y="2450" width="45" height="25" fill="#e6e9e3" stroke="#65736a" stroke-width="2"><title>Stage stand: 45 × 25 m</title></rect>
+<text x="850" y="680" text-anchor="middle" font-size="42" fill="#34463d" font-family="sans-serif">PRODUCTION</text>
+<text x="2150" y="680" text-anchor="middle" font-size="42" fill="#34463d" font-family="sans-serif">LAUNCH</text>
+<text x="850" y="1850" text-anchor="middle" font-size="42" fill="#34463d" font-family="sans-serif">TEST COMPLEX</text>
+<g stroke="#52675a" stroke-width="3" stroke-dasharray="12 10" fill="none"><path d="M850 620 H2150"/><path d="M620 850 V2050"/></g>
+<g font-family="sans-serif" font-size="32" fill="#34463d"><text x="1500" y="605" text-anchor="middle">1300 m centre spacing</text><text x="600" y="1450" transform="rotate(-90 600 1450)" text-anchor="middle">1200 m centre spacing</text><text x="100" y="100">GULF RANGE — MATURE CONCEPT</text><text x="100" y="150">Active area 3100 × 3000 m | full world approx. 6000 × 6000 m</text><text x="100" y="2820">1 SVG unit = 1 metre • symbolic safety buffers • indicative road routing</text><text x="100" y="2920">0</text><text x="600" y="2920" text-anchor="end">500 m</text></g>
+<path d="M100 2870 H600 M100 2850 V2890 M350 2850 V2890 M600 2850 V2890" stroke="#34463d" stroke-width="5"/>
+</svg>

@@ -1,12 +1,13 @@
 import { contracts, defaultContractId, scenario, vehicles } from '../data/scenario.js';
 import { missionPlan } from '../systems/operations.js';
+import { restoreExpansions } from '../worlds/expansion.js';
 
 export const saveKey = 'interplanetary-industries.save';
 const checkpointKey = saveKey + '.checkpoint';
-const version = 2;
+const version = 3;
 const maxFileSize = 128 * 1024;
 const phases = ['preparing', 'ready', 'countdown', 'flight', 'success', 'failed'];
-const kinds = ['site-open', 'contract', 'countdown', 'liftoff', 'order', 'manufacture', 'ready', 'success', 'failed'];
+const kinds = ['site-open', 'contract', 'countdown', 'liftoff', 'order', 'manufacture', 'ready', 'success', 'failed', 'construction'];
 const number = value => Number.isFinite(value) && value >= 0;
 const id = value => Number.isSafeInteger(value) && value > 0;
 
@@ -14,7 +15,7 @@ function validState(state) {
   if (!state || !number(state.minutes) || state.minutes > 10_000_000_000 ||
       !Number.isSafeInteger(state.cash) || state.cash < 0 ||
       !scenario.timeSpeeds.includes(state.speed) || !id(state.nextFlight) || !id(state.nextVehicle) ||
-      !Number.isInteger(state.rng) || state.rng < 0 || state.rng > 0xffffffff ||
+      !Array.isArray(state.expansions) ||
       !Array.isArray(state.activities) || state.activities.length > scenario.activityLimit) return false;
 
   if (!state.activities.every(entry => entry && number(entry.minutes) && entry.minutes <= state.minutes &&
@@ -63,7 +64,7 @@ function migrateV1(state) {
 
 export function encodeSave(state) {
   if (!validState(state)) throw new Error('Current game state cannot be saved.');
-  return JSON.stringify({ version, state }, null, 2);
+  return JSON.stringify({ version, state: { ...state, expansions: state.expansions.map(site => site.parentId) } }, null, 2);
 }
 
 export function decodeSave(text) {
@@ -74,20 +75,24 @@ export function decodeSave(text) {
   } catch {
     throw new Error('Save file is not valid JSON.');
   }
-  if (snapshot?.version !== version && snapshot?.version !== 1) throw new Error('This save version is unsupported.');
+  if (![1, 2, version].includes(snapshot?.version)) throw new Error('This save version is unsupported.');
   const state = snapshot.version === 1 ? migrateV1(snapshot.state) : snapshot.state;
+  if (state && typeof state === 'object') {
+    state.expansions = snapshot.version === version ? restoreExpansions(state.expansions) : [];
+    delete state.rng;
+  }
   if (!validState(state)) throw new Error('Save data is incomplete or invalid.');
   return state;
 }
 
 export function localSaves(storage) {
   return {
-    async load(slot = 'auto') {
-      const current = storage.getItem(slot === 'manual' ? checkpointKey : saveKey);
+    async load() {
+      const current = storage.getItem(saveKey) ?? storage.getItem(checkpointKey);
       return current === null ? null : decodeSave(current);
     },
-    async save(state, slot = 'auto') {
-      storage.setItem(slot === 'manual' ? checkpointKey : saveKey, encodeSave(state));
+    async save(state) {
+      storage.setItem(saveKey, encodeSave(state));
     },
     async reset(state) {
       storage.setItem(saveKey, encodeSave(state));

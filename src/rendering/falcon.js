@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { falcon } from '../systems/operations.js';
 import { earthLayout, launchRail } from '../worlds/earth-layout.js';
+import { railYaw, stageSeparationFraction } from './launch-motion.js';
 import { bake, box, cylinder, member, mesh, seeded } from './model-tools.js';
 
 function livery() {
@@ -58,6 +59,11 @@ export function buildFalcon(scene, m) {
   const rocket = new THREE.Group();
   scene.add(rocket);
   const r = falcon.coreDiameterM / 2;
+  const split = 34.54;
+  const booster = new THREE.Group();
+  const upper = new THREE.Group();
+  rocket.add(booster, upper);
+
   const skin = new THREE.MeshStandardMaterial({ map: livery(), roughness: .46, metalness: .12 });
   const graphite = new THREE.MeshStandardMaterial({ color: 0x303738, roughness: .64, metalness: .24 });
   const alloy = new THREE.MeshStandardMaterial({ color: 0x777d76, roughness: .53, metalness: .31 });
@@ -67,28 +73,36 @@ export function buildFalcon(scene, m) {
     [r, 42.84], [r, 43.20], [r * .91, 44.06], [r * .77, 45.08],
     [r * .57, 46.14], [r * .45, 46.65], [r * .31, 46.91], [.22, 46.99], [0, falcon.heightM],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const skinGeometry = new THREE.LatheGeometry(profile, 60);
-  const position = skinGeometry.attributes.position;
-  const uv = skinGeometry.attributes.uv;
-  // LatheGeometry spaces V coordinates by profile point, so place markings by actual height.
-  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i) / falcon.heightM);
-  mesh(rocket, skinGeometry, skin, 0, 0, 0);
-  cylinder(rocket, graphite, r * 1.008, r * 1.008, .22, 0, 34.54, 0, 48);
-  for (const height of [2.26, 17.12, 31.05, 32.55, 37.94, 41.90, 43.13]) {
-    cylinder(rocket, m.silver, r + .02, r + .02, .033, 0, height, 0, 40);
+  function lathe(stage, points) {
+    const geometry = new THREE.LatheGeometry(points, 60);
+    const position = geometry.attributes.position;
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i) / falcon.heightM);
+    mesh(stage, geometry, skin, 0, 0, 0);
   }
-  cylinder(rocket, alloy, r, r * .94, .46, 0, 1.17, 0, 44);
+  const seam = new THREE.Vector2(r, split);
+  lathe(booster, [...profile.filter(point => point.y < split), seam]);
+  lathe(upper, [seam, ...profile.filter(point => point.y > split)]);
+  cylinder(booster, graphite, r * 1.008, r * 1.008, .22, 0, split - .11, 0, 48);
+  for (const height of [2.26, 17.12, 31.05, 32.55, 37.94, 41.90, 43.13]) {
+    cylinder(height < split ? booster : upper, m.silver, r + .02, r + .02, .033, 0, height, 0, 40);
+  }
+  cylinder(booster, alloy, r, r * .94, .46, 0, 1.17, 0, 44);
   for (const x of [-.97, 0, .97]) for (const z of [-.97, 0, .97]) {
-    cylinder(rocket, graphite, .20, .395, .92, x, .58, z, 17);
-    cylinder(rocket, alloy, .402, .403, .068, x, .14, z, 17);
-    cylinder(rocket, m.dark, .35, .35, .045, x, .124, z, 14);
+    cylinder(booster, graphite, .20, .395, .92, x, .58, z, 17);
+    cylinder(booster, alloy, .402, .403, .068, x, .14, z, 17);
+    cylinder(booster, m.dark, .35, .35, .045, x, .124, z, 14);
   }
   for (const side of [-1, 1]) {
-    const cable = cylinder(rocket, m.silver, .066, .066, 29, side * (r - .044), 16.74, .41, 8);
+    const cable = cylinder(booster, m.silver, .066, .066, 29, side * (r - .044), 16.74, .41, 8);
     cable.castShadow = false;
-    box(rocket, m.steel, .16, 1.6, .18, side * r * .93, 40.3, .64, false);
+    box(upper, m.steel, .16, 1.6, .18, side * r * .93, 40.3, .64, false);
   }
-  bake(rocket);
+  const vacuumBell = cylinder(upper, alloy, .34, .78, 1.82, 0, split - 1.11, 0, 24);
+  upper.remove(vacuumBell);
+  bake(booster);
+  bake(upper);
+  upper.add(vacuumBell);
 
   const deck = new THREE.Group();
   const arm = new THREE.Group();
@@ -118,12 +132,21 @@ export function buildFalcon(scene, m) {
     rocket,
     positionOnRail(pose) {
       rocket.visible = pose.visible;
-      rocket.position.set(earthLayout.pad.x, launchRail.deckY, pose.railZ);
-      rocket.rotation.set(pose.tilt, 0, 0);
-      arm.visible = deck.visible = pose.visible || pose.railZ === launchRail.padZ;
+      rocket.position.set(pose.x, launchRail.deckY, pose.z);
+      rocket.rotation.set(pose.tilt, railYaw, 0, 'YXZ');
+      arm.visible = deck.visible = pose.visible || pose.railProgress === 1;
       arm.position.copy(rocket.position);
-      arm.rotation.x = pose.arm;
-      deck.position.set(earthLayout.pad.x, earthLayout.pad.y, pose.railZ);
+      arm.rotation.set(pose.arm, railYaw, 0, 'YXZ');
+      deck.position.set(pose.x, earthLayout.pad1.y, pose.z);
+      deck.rotation.y = railYaw;
+    },
+    stage(fraction = 0) {
+      const separated = fraction >= stageSeparationFraction;
+      const elapsed = Math.max(0, fraction - stageSeparationFraction);
+      booster.position.set(-25 * elapsed ** 2, -1050 * elapsed ** 2, 0);
+      booster.rotation.z = .64 * elapsed;
+      vacuumBell.visible = separated;
+      return { trackingY: separated ? (split + falcon.heightM) / 2 : falcon.heightM * .47, plumeY: separated ? split - 2.22 : 0 };
     },
   };
 }

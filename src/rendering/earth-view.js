@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { defaultGraphicsPreset, graphicsPresets } from '../data/graphics.js';
+import { facilities } from '../data/facilities.js';
 import { scenario } from '../data/scenario.js';
-import { falcon, isLaunchSequence } from '../systems/operations.js';
-import { complexes, earthLayout, region } from '../worlds/earth-layout.js';
+import { isLaunchSequence } from '../systems/operations.js';
+import { complexes, earthLayout } from '../worlds/earth-layout.js';
 import { groundHeight, makeTerrain, makeVegetation } from '../worlds/earth-terrain.js';
 import { haze, makeAtmosphere, sunDirection } from './atmosphere.js';
 import { buildFalcon } from './falcon.js';
@@ -12,56 +13,73 @@ import { makeLiftoff } from './liftoff.js';
 import { makeMaterials } from './model-tools.js';
 import { buildSpaceport } from './spaceport.js';
 
-function destination(id) {
-  const facility = earthLayout[id];
-  if (facility) {
-    const { x, y, z, focus: [dx, dy, dz] } = facility;
-    const spread = id === 'factory' ? 1.65 : id === 'assembly' ? 1.12 : 1;
-    const north = id === 'assembly' ? -1 : 1;
+const { clamp, lerp, degToRad } = THREE.MathUtils;
+
+export function regionFrame(expansions, aspect, fov = 45) {
+  const structures = [...Object.values(earthLayout), ...expansions];
+  const left = Math.min(...structures.map(site => site.x - site.width / 2)) - 185;
+  const right = Math.max(2785, ...structures.map(site => site.x + site.width / 2)) + 130;
+  const top = Math.min(...structures.map(site => site.z - site.depth / 2)) - 165;
+  const bottom = Math.max(...structures.map(site => site.z + site.depth / 2)) + 185;
+  const center = new THREE.Vector3((left + right) / 2, 0, (top + bottom) / 2);
+  const tangent = Math.tan(degToRad(fov) / 2);
+  const halfDepth = (bottom - top) / 2;
+  const distance = Math.max((right - left) / (2 * tangent * Math.max(.38, aspect)),
+    halfDepth / tangent) + halfDepth * .34;
+  return { target: center, position: center.clone().add(new THREE.Vector3(0, .96, .28).setLength(distance)) };
+}
+
+function locationFrame(id, xz) {
+  const site = earthLayout[id] ?? (id === 'te' && (xz ?? earthLayout.hif));
+  if (site) {
+    const { x, z, y } = site;
+    const spread = Math.max(.68, Math.hypot(site.width ?? 22, site.depth ?? 14) / 88);
+    const yFocus = id === 'pad1' ? 13 : id === 'te' ? 4 : Math.min(7, facilities[id].height * .38);
     return {
-      position: new THREE.Vector3(x - 53 * spread, y + 34 * spread, z + north * 75 * spread),
-      target: new THREE.Vector3(x + dx, y + dy, z + dz),
+      position: new THREE.Vector3(x + 54 * spread, y + 29 * spread, z + 64 * spread),
+      target: new THREE.Vector3(x, y + yFocus, z),
     };
   }
-  const place = id === 'region' ? region : complexes[id] ?? complexes.coast;
+  const place = complexes[id] ?? complexes.coast;
   return { position: new THREE.Vector3(...place.camera), target: new THREE.Vector3(...place.target) };
 }
 
-export function createEarthView(element, onSelect, onFollowChange, initialQuality = defaultGraphicsPreset) {
-  // High smooths edges by supersampling the render buffer, with one context for all presets.
+export function createEarthView(element, onSelect, onFollowChange, initialQuality = defaultGraphicsPreset, onMap = () => {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
+  renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const canvas = renderer.domElement;
   element.prepend(canvas);
   canvas.setAttribute('aria-label', 'Interactive 3D view of Gulf Range');
-
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(haze, .00023);
-  const camera = new THREE.PerspectiveCamera(45, 1, .32, 17000);
-  const firstView = destination('coast');
+  scene.fog = new THREE.FogExp2(haze, .00019);
+  const camera = new THREE.PerspectiveCamera(45, 1, .24, 9200);
+  let expansions = [];
+  let selectedView = 'region';
+  const firstView = regionFrame(expansions, element.clientWidth / Math.max(1, element.clientHeight));
   camera.position.copy(firstView.position);
   const controls = new OrbitControls(camera, canvas);
   controls.target.copy(firstView.target);
   controls.enableDamping = true;
   controls.dampingFactor = .125;
-  controls.minPolarAngle = .055;
-  controls.maxPolarAngle = 1.80;
-  controls.minDistance = 11;
-  controls.maxDistance = 11800;
+  controls.minPolarAngle = .006;
+  controls.maxPolarAngle = 1.86;
+  controls.minDistance = 5.5;
+  controls.maxDistance = 7600;
   controls.zoomSpeed = .83;
   controls.panSpeed = .82;
   controls.screenSpacePanning = false;
   controls.update();
 
-  const sun = new THREE.DirectionalLight(0xffedcf, 2.64);
-  sun.shadow.bias = -.00012;
+  const sun = new THREE.DirectionalLight(0xffefd7, 2.45);
+  sun.shadow.bias = -.000075;
   sun.shadow.normalBias = .12;
+  sun.shadow.radius = 2.1;
   sun.shadow.autoUpdate = false;
-  Object.assign(sun.shadow.camera, { near: 4, far: 1020 });
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xd5e9ff, 0xb9ac91, 1.17));
+  Object.assign(sun.shadow.camera, { near: 4, far: 5000 });
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfedfd, 0x968d72, 1.12));
   const atmosphere = makeAtmosphere(scene);
   let needsRender = true;
   const surfaceHeight = makeTerrain(scene, () => { needsRender = true; });
@@ -71,23 +89,14 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
   const craft = buildFalcon(scene, materials);
   const { rocket } = craft;
   const liftoff = makeLiftoff(scene, rocket);
-
   let preset = graphicsPresets[initialQuality] ?? graphicsPresets[defaultGraphicsPreset];
-  let follows = false;
-  let previousSequence = false;
-  let transition = null;
-  let pointerStart = null;
-  let time = 0;
-  let visibleTarget = false;
-  let oldVehiclePose = '';
-  let shadowRadius = 0;
-  let shadowEnabled = false;
-  const pointer = new THREE.Vector2();
-  const ray = new THREE.Raycaster();
-  const movingCenter = new THREE.Vector3();
-  const lastCenter = new THREE.Vector3();
-  const delta = new THREE.Vector3();
+  let follows = false, previousSequence = false, transition = null, pointerStart = null;
+  let time = 0, visibleTarget = false, oldVehiclePose = '', shadowRadius = 0, shadowEnabled = false;
+  let lastPose = null, regionFramed = true, plumeY = 0;
+  const pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
+  const movingCenter = new THREE.Vector3(), lastCenter = new THREE.Vector3(), delta = new THREE.Vector3();
   const shadowCenter = new THREE.Vector3(Infinity, 0, Infinity);
+  const marker = new THREE.Vector3();
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = element;
@@ -98,6 +107,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     liftoff.resize(height * renderer.getPixelRatio() * 1.10);
+    if (regionFramed && !follows) transition = regionFrame(expansions, camera.aspect);
     needsRender = true;
   }
   new ResizeObserver(resize).observe(element);
@@ -113,8 +123,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     }
     sun.shadow.needsUpdate = true;
     camera.far = preset.viewDistance;
-    scene.fog.density = preset.fog;
-    atmosphere.quality.value = preset.waveDetail;
+    updateVegetation(preset, expansions);
     resize();
   }
 
@@ -123,10 +132,10 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     follows = follow;
     controls.enablePan = !follow;
     transition = null;
+    regionFramed = false;
     if (follow) {
       delta.subVectors(camera.position, controls.target);
-      const distance = delta.length();
-      delta.setLength(Math.min(175, Math.max(54, distance)));
+      delta.setLength(clamp(delta.length(), 55, 165));
       controls.target.copy(lastCenter);
       camera.position.copy(lastCenter).add(delta);
     }
@@ -134,35 +143,39 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     needsRender = true;
   }
 
-  function focus(id = 'coast') {
+  function focus(id = 'region') {
     setFollow(false);
-    transition = destination(id);
+    selectedView = id;
+    regionFramed = id === 'region';
+    transition = regionFramed ? regionFrame(expansions, camera.aspect) : locationFrame(id,
+      lastPose && { x: lastPose.x, z: lastPose.z, y: groundHeight(lastPose.x, lastPose.z) });
     needsRender = true;
   }
 
   function updateShadows(moved) {
     const distance = camera.position.distanceTo(controls.target);
-    const enabled = preset.shadows > 0 && distance < 1450 && camera.position.y < 1150;
+    const enabled = distance < preset.shadowDistance && camera.position.y < 3800;
     if (enabled !== shadowEnabled) {
       shadowEnabled = enabled;
       sun.castShadow = enabled;
       sun.shadow.needsUpdate = enabled;
     }
-    const radius = distance < 660 ? 225 : 355;
+    if (!enabled) return;
+    const radius = distance < 430 ? 155 : distance < 1100 ? 345 : 1560;
     const { x, z } = controls.target;
-    if (Math.hypot(x - shadowCenter.x, z - shadowCenter.z) > radius * .31 || radius !== shadowRadius) {
+    if (Math.hypot(x - shadowCenter.x, z - shadowCenter.z) > radius * .25 || radius !== shadowRadius) {
       shadowRadius = radius;
       shadowCenter.set(x, groundHeight(x, z), z);
-      sun.position.copy(shadowCenter).addScaledVector(sunDirection, 530);
+      sun.position.copy(shadowCenter).addScaledVector(sunDirection, radius > 400 ? 1860 : 510);
       sun.target.position.copy(shadowCenter);
       Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius });
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.needsUpdate = true;
     }
-    if (moved && enabled && rocket.position.y < 420) sun.shadow.needsUpdate = true;
+    if (moved && rocket.position.y < 360 && radius < 400) sun.shadow.needsUpdate = true;
   }
 
-  controls.addEventListener('start', () => { transition = null; });
+  controls.addEventListener('start', () => { transition = null; regionFramed = false; });
   controls.addEventListener('change', () => { needsRender = true; });
 
   canvas.addEventListener('pointerdown', event => {
@@ -180,10 +193,9 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
       if (!hit.object.visible || !hit.object.parent?.visible) continue;
       let object = hit.object;
       while (object && !object.userData.facility && object !== rocket) object = object.parent;
-      if (object) {
-        onSelect(object === rocket ? 'pad' : object.userData.facility);
-        break;
-      }
+      if (!object) continue;
+      onSelect(object === rocket ? 'pad1' : object.userData.facility);
+      break;
     }
   });
 
@@ -194,24 +206,34 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     setQuality,
 
     render(state, seconds) {
+      if (state.expansions !== expansions) {
+        expansions = state.expansions;
+        spaceport.sync(expansions);
+        updateVegetation(preset, expansions);
+        if (regionFramed) transition = regionFrame(expansions, camera.aspect);
+        sun.shadow.needsUpdate = needsRender = true;
+      }
       const sequence = isLaunchSequence(state.mission);
       const flying = state.mission?.phase === 'flight';
       const flightTime = flying ? state.mission.flightSeconds : null;
       const pose = launchPose(state);
-      const poseKey = `${pose.railZ}|${pose.tilt}|${pose.arm}|${pose.visible}|${flightTime}`;
+      lastPose = pose;
+      const poseKey = `${pose.railProgress}|${pose.tilt}|${pose.arm}|${pose.visible}|${flightTime}|${pose.door}`;
       const moved = poseKey !== oldVehiclePose;
       if (moved) {
         oldVehiclePose = poseKey;
         craft.positionOnRail(pose);
+        spaceport.setDoor(pose.door);
+        const fraction = flying ? flightTime / scenario.flightSeconds : 0;
+        const stage = craft.stage(fraction);
+        plumeY = stage.plumeY;
         if (flying) {
           ascent(flightTime, rocket.position);
-          const fraction = flightTime / scenario.flightSeconds;
-          rocket.rotation.set(-fraction * .54, 0, -fraction * .10);
+          rocket.rotation.set(-fraction * .54, -Math.PI / 2, 0, 'YXZ');
         }
         visibleTarget = rocket.visible;
         if (visibleTarget) {
-          // A moving anchor translates both endpoints without resetting orbit angles or zoom.
-          movingCenter.set(0, falcon.heightM * .47, 0).applyEuler(rocket.rotation).add(rocket.position);
+          movingCenter.set(0, stage.trackingY, 0).applyEuler(rocket.rotation).add(rocket.position);
           if (follows) {
             camera.position.add(delta.subVectors(movingCenter, controls.target));
             controls.target.copy(movingCenter);
@@ -235,34 +257,40 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
         needsRender = true;
       }
       if (!follows) {
-        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -5800, 6150);
-        controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0, 3000);
-        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -3200, 6100);
+        controls.target.x = clamp(controls.target.x, -1450, 4550);
+        controls.target.y = clamp(controls.target.y, 0, 2000);
+        controls.target.z = clamp(controls.target.z, -1500, 4500);
       }
       controls.update();
-      const floor = Math.max(2.4, groundHeight(camera.position.x, camera.position.z) + 2.2);
+      const floor = Math.max(1.7, surfaceHeight(camera.position.x, camera.position.z) + 1.8);
       if (camera.position.y < floor) {
         camera.position.y = floor;
         camera.lookAt(controls.target);
         needsRender = true;
       }
-      if (!needsRender && !state.speed) return;
+      if (state.speed) time += seconds;
+      if (!needsRender && !(state.speed && pose.vapor)) return;
       needsRender = false;
-      const near = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * .0014, .24, 12);
+      const distance = camera.position.distanceTo(controls.target);
+      const near = clamp(distance * .0014, .18, 8);
       if (Math.abs(near - camera.near) > .12) {
         camera.near = near;
         camera.updateProjectionMatrix();
       }
-      if (state.speed) time += seconds;
-      atmosphere.time.value = time;
-      const altitudeHaze = 1 - .77 * THREE.MathUtils.smoothstep(camera.position.y, 240, 4600);
+      const altitudeHaze = lerp(1, .58, THREE.MathUtils.smoothstep(camera.position.y, 130, 3000));
       scene.fog.density = preset.fog * altitudeHaze;
-      atmosphere.mistDensity.value = .00017 * altitudeHaze;
-      liftoff.update(flightTime, pose.vapor, time, preset.effects);
+      atmosphere.mistDensity.value = .00015 * altitudeHaze;
+      liftoff.update(flightTime, pose.vapor, time, preset.effects, plumeY);
       updateShadows(moved);
-      updateVegetation(camera, preset);
-      spaceport.update(camera, preset);
       renderer.render(scene, camera);
+      if (selectedView !== 'region' || follows || distance < 850) onMap(null);
+      else {
+        const labels = Object.fromEntries(Object.entries(complexes).map(([id, { center: [x, z] }]) => {
+          marker.set(x, groundHeight(x, z) + 22, z).project(camera);
+          return [id, { x: (marker.x + 1) * 50, y: (1 - marker.y) * 50, visible: marker.z < 1 }];
+        }));
+        onMap(labels);
+      }
     },
   };
 }

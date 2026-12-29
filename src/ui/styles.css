@@ -470,3 +470,25 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
 .game.cinematic .view-header, .game.cinematic .site-nav, .game.cinematic .view-tools,
 .game.cinematic .view-footer, .game.cinematic .toast, .game.cinematic .viewport::after { display: none; }
 @media (max-width: 920px) { .site-nav { left: 15px; } }
+
+.map-markers { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.map-markers button {
+  position: absolute; transform: translate(-50%, -124%); pointer-events: auto;
+  padding: 6px 9px; color: #e6eff1; background: #14242ee6;
+  border: 1px solid #9ab5b880; border-radius: 4px; white-space: nowrap;
+  font: 600 11px var(--mono);
+  box-shadow: 0 2px 6px #15262440;
+}
+.map-markers button:hover { background: #2a4d54; color: var(--accent); }
+.map-markers button::after {
+  content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 7px; background: #d3e2e3;
+}
+.game.cinematic .map-markers { display: none; }
+.facility-section + .facility-section { margin-top: 21px; }
+.facility-section > h3 { margin: 0 0 8px; color: var(--accent); font-size: 13px; }
+.expansion-offer {
+  grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center;
+  gap: 7px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 11px;
+}
+.expansion-offer small { display: block; color: var(--muted); margin-top: 3px; }
+.expansion-offer button { white-space: nowrap; }

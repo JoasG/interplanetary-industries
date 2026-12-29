@@ -1,6 +1,8 @@
 import {
   contracts, defaultContractId, preparationMilestones, preparationPlans, scenario, vehicles,
 } from '../data/scenario.js';
+import { facilities } from '../data/facilities.js';
+import { expansionQuote } from '../worlds/expansion.js';
 
 export const falcon = vehicles['falcon-9-v1'];
 
@@ -9,7 +11,7 @@ export function createGame() {
     minutes: 0,
     speed: 1,
     cash: scenario.startingCash,
-    rng: scenario.initialSeed,
+    expansions: [],
     nextFlight: 1,
     nextVehicle: 2,
     vehicle: { id: 1, type: falcon.id, status: 'ready' },
@@ -24,6 +26,15 @@ function log(state, kind, message, amount = 0) {
   if (amount) state.cash += amount;
   state.activities.unshift({ minutes: state.minutes, kind, message, amount });
   state.activities.length = Math.min(state.activities.length, scenario.activityLimit);
+}
+
+export function expandFacility(state, id) {
+  if (!Object.hasOwn(facilities, id) || !facilities[id].upgrade) return 'This facility has no physical upgrade in v0.3a.';
+  const quote = expansionQuote(state, id);
+  if (quote.reason) return quote.reason;
+  state.expansions = [...state.expansions, quote.site];
+  log(state, 'construction', `${facilities[id].name} · ${quote.name} opened`, -quote.cost);
+  return '';
 }
 
 export function flightCode(id) {
@@ -142,13 +153,11 @@ function advanceLaunch(state, mission, seconds) {
   state.minutes += elapsed * scenario.flightMinutes / scenario.flightSeconds;
   if (mission.flightSeconds < scenario.flightSeconds) return;
 
-  state.rng = (Math.imul(state.rng, 1_664_525) + 1_013_904_223) >>> 0;
-  const passed = mission.id === 1 || state.rng / 2 ** 32 < preparationPlans[mission.checks].reliability;
-  mission.phase = passed ? 'success' : 'failed';
-  mission.result = passed ? 'Payload delivered to orbit' : 'Payload delivery failed';
+  mission.phase = 'success';
+  mission.result = 'Payload delivered to orbit';
   state.vehicle = null;
   state.speed = 0;
-  log(state, mission.phase, `${flightCode(mission.id)} · ${mission.result}`, passed ? contracts[mission.contractId].award : 0);
+  log(state, mission.phase, `${flightCode(mission.id)} · ${mission.result}`, contracts[mission.contractId].award);
 }
 
 export function advance(state, seconds) {
@@ -159,7 +168,8 @@ export function advance(state, seconds) {
     return;
   }
 
-  const next = state.minutes + seconds * state.speed * scenario.minutesPerSecond;
+  const rate = mission?.phase === 'preparing' ? scenario.preparationMinutesPerSecond : state.speed * scenario.minutesPerSecond;
+  const next = state.minutes + seconds * rate;
   if (mission?.phase === 'preparing' && next >= mission.readyAt) {
     state.minutes = mission.readyAt;
     mission.phase = 'ready';

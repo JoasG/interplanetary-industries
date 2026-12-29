@@ -1,0 +1,4 @@
+# Interplanetary Industries — v0.3 ontwerpkit
+Kopieer deze map naar de bestaande game-repository (bijvoorbeeld `design/v0.3/`). Vervang niet blind bestaande broncode of projectdocumentatie. Start met PROMPT_V0.3A.md; pas na gebruikersacceptatie volgt B. Geen subagents. Geen automatische publicatie. Alleen repository JoasG/interplanetary-industries; nooit kemi2.
+
+REQUIRED = vastgesteld; FLEXIBLE = voorstel/implementatievrijheid; DEFERRED = niet bouwen. De nieuwste v0.3 documenten hebben voorrang boven het gearchiveerde oorspronkelijke GDD. Getallen zijn spelbalans of indicatieve geometrie, geen geverifieerde historische gegevens of veiligheidsnormen. De SVG's zijn maatvaste bovenaanzichten; conceptbeelden zijn alleen stijlreferenties. Zie GRAPHICS_GUIDE voor afwijkingen. Geen broncode of live game geïnspecteerd in deze levering.

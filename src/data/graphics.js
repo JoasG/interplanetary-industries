@@ -1,16 +1,16 @@
-export const defaultGraphicsPreset = 'medium';
+export const defaultGraphicsPreset = 'high';
 
 export const graphicsPresets = {
   low: {
-    label: 'Low', renderScale: .74, maxPixelRatio: 1, shadows: 0, viewDistance: 12_500,
-    fog: .00035, density: .43, vegetationDistance: 2400, detailDistance: 480, effects: 110, waveDetail: 0,
+    label: 'Low', renderScale: .72, maxPixelRatio: 1, shadows: 0, shadowDistance: 0, viewDistance: 4750,
+    fog: .00039, density: .42, effects: 110,
   },
   medium: {
-    label: 'Medium', renderScale: 1, maxPixelRatio: 1.22, shadows: 1024, viewDistance: 17_000,
-    fog: .00023, density: .73, vegetationDistance: 4050, detailDistance: 950, effects: 235, waveDetail: .62,
+    label: 'Medium', renderScale: 1, maxPixelRatio: 1.15, shadows: 1024, shadowDistance: 2300, viewDistance: 6700,
+    fog: .00025, density: .72, effects: 230,
   },
   high: {
-    label: 'High', renderScale: 1.28, maxPixelRatio: 1.68, shadows: 2048, viewDistance: 24_000,
-    fog: .00018, density: 1, vegetationDistance: 5550, detailDistance: 1600, effects: 430, waveDetail: 1,
+    label: 'High', renderScale: 1.12, maxPixelRatio: 1.48, shadows: 2048, shadowDistance: 4600, viewDistance: 9200,
+    fog: .00019, density: 1, effects: 380,
   },
 };

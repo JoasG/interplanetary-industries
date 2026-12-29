@@ -1,36 +1,106 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { complexes, earthExpansionSites, earthLayout, launchRail, roadCurves } from '../src/worlds/earth-layout.js';
-import { coastZ, groundHeight } from '../src/worlds/earth-terrain.js';
-import { acceptContract, advance, createGame, launch, setSpeed } from '../src/systems/operations.js';
+import { Vector3, PerspectiveCamera } from 'three';
+import { facilities } from '../src/data/facilities.js';
+import { complexes, earthLayout, launchRail, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
+import { coastX, groundHeight } from '../src/worlds/earth-terrain.js';
+import { expansionQuote, footprintDistance, footprintsOverlap, planExpansion } from '../src/worlds/expansion.js';
+import { acceptContract, advance, createGame, expandFacility, launch, setSpeed } from '../src/systems/operations.js';
 import { launchPose } from '../src/rendering/launch-motion.js';
+import { regionFrame } from '../src/rendering/earth-view.js';
 
-test('separate campuses share one region with a coastal pad and natural expansion sites', () => {
-  const { pad, factory, test: range } = earthLayout;
-  assert.ok(pad.z - coastZ(pad.x) < 400);
-  assert.ok(factory.z > pad.z && range.z > factory.z);
-  for (const [a, b] of [[pad, factory], [factory, range], [range, pad]]) {
-    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 2000);
-  }
-  assert.equal(groundHeight(pad.x, pad.z), pad.y);
-  assert.deepEqual(new Set(earthExpansionSites.map(site => site.complex)), new Set(Object.keys(complexes)));
-  assert.ok(roadCurves[0].curve.getLength() > 5_000 && roadCurves[1].curve.getLength() > 2_000);
+test('the start master plan has 13 fixed assets, one transporter and the specified distances', () => {
+  const { pad1, hif, merlin_test, test_control } = earthLayout;
+  assert.equal(Object.keys(earthLayout).length, 13);
+  assert.equal(Object.keys(facilities).length, 14);
+  assert.equal(facilities.te.kind, 'mobile');
+  assert.equal(complexes.coast.center[0] - complexes.works.center[0], 1300);
+  assert.equal(complexes.range.center[1] - complexes.works.center[1], 1200);
+  assert.deepEqual([hif.x, hif.z, hif.width, hif.depth], [2085, 805, 70, 30]);
+  assert.ok(coastX(pad1.z) > pad1.x);
+  assert.equal(groundHeight(pad1.x, pad1.z), pad1.y);
+  assert.ok(footprintDistance(test_control, merlin_test.x, merlin_test.z) >= facilities.merlin_test.bufferM);
 });
 
-test('the launch vehicle travels by rail, erects, and clears the strongback before flight', () => {
+test('the road graph is connected and its pavement clears every building footprint', () => {
+  const { nodes, edges } = roadNetwork();
+  const visited = new Set([edges[0].from]);
+  let previous;
+  do {
+    previous = visited.size;
+    for (const edge of edges) {
+      if (visited.has(edge.from)) visited.add(edge.to);
+      if (visited.has(edge.to)) visited.add(edge.from);
+    }
+  } while (visited.size > previous);
+  assert.equal(visited.size, Object.keys(nodes).length);
+  const buildings = Object.values(earthLayout);
+  for (const [i, a] of buildings.entries()) for (const b of buildings.slice(i + 1)) assert.ok(!footprintsOverlap(a, b));
+  for (const road of roadCurves) for (const point of road.curve.getSpacedPoints(Math.ceil(road.curve.getLength()))) {
+    assert.ok(buildings.every(site => footprintDistance(site, point.x, point.z) >= road.width / 2), road.id);
+  }
+});
+
+test('annex placement is deterministic, pays immediately and extends the parent without overlap', () => {
+  const state = createGame();
+  const before = state.cash;
+  const quote = expansionQuote(state, 'engine');
+  assert.equal(expandFacility(state, 'engine'), '');
+  assert.equal(state.cash, before - quote.cost);
+  assert.equal(expansionQuote(state, 'engine').capacity, quote.capacity + quote.gain);
+  const [site] = state.expansions;
+  const parent = earthLayout.engine;
+  assert.deepEqual(site, planExpansion('engine', []));
+  assert.equal(site.x + site.width / 2, parent.x - parent.width / 2);
+  assert.ok(Object.values(earthLayout).every(base => !footprintsOverlap(site, base)));
+  state.cash = 0;
+  const copy = structuredClone(state);
+  assert.notEqual(expandFacility(state, 'engine'), '');
+  assert.deepEqual(state, copy);
+});
+
+test('detached stands stay separated from other stands and controls and receive an access spur', () => {
+  const start = earthLayout.merlin_test;
+  const sites = [planExpansion('merlin_test', [])];
+  sites.push(planExpansion('merlin_test', sites));
+  const controls = [earthLayout.test_control, earthLayout.test_workshop];
+  for (const site of sites) {
+    assert.ok(site.road && roadNetwork(sites).nodes[site.road.to]);
+    assert.ok(Math.hypot(site.x - start.x, site.z - start.z) >= 200);
+    assert.ok(controls.every(control => footprintDistance(control, site.x, site.z) >= 100));
+  }
+  assert.ok(Math.hypot(sites[0].x - sites[1].x, sites[0].z - sites[1].z) >= 200);
+});
+
+test('overview fits the full set of facilities after expansion at desktop and narrow aspect ratios', () => {
+  const expansions = [planExpansion('merlin_test', [])];
+  for (const aspect of [1.71, 1.13, .68]) {
+    const { position, target } = regionFrame(expansions, aspect);
+    const camera = new PerspectiveCamera(45, aspect, .2, 20_000);
+    camera.position.copy(position);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    for (const site of [...Object.values(earthLayout), ...expansions]) {
+      const square = new Vector3(site.x, site.y, site.z).project(camera);
+      assert.ok(Math.abs(square.x) < 1 && Math.abs(square.y) < 1, site.id);
+    }
+  }
+});
+
+test('the launch vehicle travels east, erects, and clears the strongback before flight', () => {
   const state = createGame();
   const parked = launchPose(state);
-  assert.equal(parked.railZ, launchRail.hangarZ);
+  assert.equal(parked.x, launchRail.from[0]);
   assert.equal(parked.tilt, -Math.PI / 2);
   acceptContract(state, 'standard');
-  advance(state, 5);
-  const rollout = launchPose(state);
-  assert.ok(rollout.railZ < parked.railZ && rollout.railZ > launchRail.padZ);
   advance(state, 4);
+  const rollout = launchPose(state);
+  assert.ok(rollout.x > parked.x && rollout.x < launchRail.to[0]);
+  advance(state, 3.2);
   const erecting = launchPose(state);
-  assert.equal(erecting.railZ, launchRail.padZ);
+  assert.equal(erecting.x, launchRail.to[0]);
   assert.ok(erecting.tilt > parked.tilt && erecting.tilt < 0);
-  setSpeed(state, 20);
+  setSpeed(state, 100);
   advance(state, 5);
   assert.equal(launchPose(state).tilt, 0);
   launch(state);
@@ -38,4 +108,29 @@ test('the launch vehicle travels by rail, erects, and clears the strongback befo
   const countdown = launchPose(state);
   assert.equal(countdown.tilt, 0);
   assert.ok(countdown.arm < 0);
+});
+
+test('mature campuses keep paid capacity while physical growth stays within the authored reservations', async () => {
+  const {restoreExpansions} = await import('../src/worlds/expansion.js');
+  const sites = [], occupied = Object.values(earthLayout);
+  const state=createGame();
+  state.cash=1e10;
+  for(let round=0; round<7; round++) {
+    for(const [id, item] of Object.entries(facilities)) {
+      if(!item.upgrade) continue;
+      const before=expansionQuote(state,id);
+      if(!before.site) { assert.equal(id,'merlin_test'); continue; }
+      assert.equal(expandFacility(state,id),'');
+      const site=state.expansions.at(-1);
+      assert.equal(expansionQuote(state,id).capacity,before.capacity+item.upgrade.gain);
+      sites.push(site);
+      if(site.internal) continue;
+      assert.ok(occupied.every(other=>!footprintsOverlap(other,site)),site.id);
+      occupied.push(site);
+    }
+  }
+  assert.ok(sites.filter(site=>site.internal).length>30);
+  assert.ok(sites.filter(site=>site.form==='stand').length>=5);
+  assert.deepEqual(restoreExpansions(sites.map(site=>site.parentId)),sites);
+  assert.equal(restoreExpansions(Array(201).fill('engine')).length,201);
 });

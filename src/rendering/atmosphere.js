@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { shore } from '../worlds/earth-terrain.js';
+import { shoreline } from '../worlds/earth-terrain.js';
 
-export const haze = 0xb7c9cd;
-export const sunDirection = new THREE.Vector3(-.69, .66, .52).normalize();
+export const haze = 0xb7cad0;
+export const sunDirection = new THREE.Vector3(-.48, .77, .39).normalize();
 
 const worldVertex = `
   varying vec3 vWorld;
@@ -34,8 +34,6 @@ export function makeAtmosphere(scene) {
   const uniforms = {
     horizon: { value: new THREE.Color(haze) },
     sun: { value: sunDirection },
-    time: { value: 0 },
-    quality: { value: 1 },
     mistDensity: { value: .00017 },
   };
 
@@ -57,23 +55,22 @@ export function makeAtmosphere(scene) {
     fragmentShader: `
       varying vec3 rayDirection;
       uniform vec3 horizon, sun;
-      uniform float time;
       ${noise}
       void main() {
         vec3 ray = normalize(rayDirection);
         float elevation = max(0., ray.y);
-        vec3 zenith = vec3(.034, .252, .532);
+        vec3 zenith = vec3(.056, .284, .59);
         vec3 sky = mix(horizon, zenith, smoothstep(0., .76, sqrt(elevation)));
         float towardSun = max(0., dot(ray, sun));
         sky += vec3(.24, .18, .10) * pow(towardSun, 16.0);
         sky += vec3(2.6, 2.0, 1.35) * smoothstep(.99965, .99989, towardSun);
         vec2 plane = ray.xz * (2.42 / (elevation + .13));
-        vec2 q = plane * vec2(.93, 1.21) + vec2(4.5, 16.4) + time * vec2(.003, -.0017);
+        vec2 q = plane * vec2(.93, 1.21) + vec2(4.5, 16.4);
         float cloud = fbm(q + .34 * vec2(fbm(q * .81 + 3.), fbm(q * .72 - 5.2)));
         float wisps = fbm(q * vec2(1.7, 3.8) + 60.);
         float veil = smoothstep(.48, .70, cloud) * smoothstep(.011, .18, elevation);
         veil = max(veil, smoothstep(.65, .83, wisps) * .27 * smoothstep(.11, .38, elevation));
-        vec3 whites = mix(vec3(.48, .58, .63), vec3(.99, .98, .93), smoothstep(.48, .68, cloud));
+        vec3 whites = mix(vec3(.52, .66, .72), vec3(1., .99, .96), smoothstep(.48, .68, cloud));
         gl_FragColor = vec4(mix(sky, whites, veil * .95), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -85,42 +82,30 @@ export function makeAtmosphere(scene) {
   scene.background = new THREE.Color(haze);
   scene.add(sky);
 
-  const water = new THREE.Mesh(new THREE.CircleGeometry(27000, 72), new THREE.ShaderMaterial({
+  const water = new THREE.Mesh(new THREE.CircleGeometry(11000, 52), new THREE.ShaderMaterial({
     uniforms,
     vertexShader: worldVertex,
     fragmentShader: `
       varying vec3 vWorld;
-      uniform vec3 horizon, sun;
-      uniform float time, quality, mistDensity;
-      ${noise}
+      uniform vec3 horizon;
+      uniform float mistDensity;
+      float bezier(float a, float b, float c, float t) {
+        return mix(mix(a, b, t), mix(b, c, t), t);
+      }
+      float coast(vec2 p) {
+        ${shoreline.map(([a, b, c], i) => `if (p.y < ${(i+1)*1000}.0) return bezier(${a}.0, ${b}.0, ${c}.0, clamp(p.y / 1000. - ${i}.0, 0., 1.));`).join("\n")}
+        return 2800.;
+      }
       void main() {
         vec2 p = vWorld.xz;
-        float coast = ${shore.mean.toFixed(1)} + ${shore.a.toFixed(1)} * sin(p.x * ${shore.rateA})
-          + ${shore.b.toFixed(1)} * sin(p.x * ${shore.rateB} + .38) - ${shore.curve.toFixed(6)} * p.x * p.x;
-        float depth = coast - p.y;
-        vec3 eye = normalize(cameraPosition - vWorld);
-        float fresnel = pow(1.0 - max(0., eye.y), 4.2);
-        float variation = noise(p * .017 + time * vec2(.015, -.011));
-        float a = p.x * .27 + p.y * .57 + time * 1.6 + variation * 3.9;
-        float b = p.x * 1.31 - p.y * .63 + time * 2.29;
-        float wave = sin(a) * (1.0 - smoothstep(.52, 2.3, fwidth(a)));
-        float detail = sin(b) * (1.0 - smoothstep(.32, 1.83, fwidth(b))) * quality;
-        vec3 n = normalize(vec3(.031 * wave + .018 * detail, 1.0, .029 * cos(a + .8) - .012 * detail));
-        vec3 deep = vec3(.010, .069, .132);
-        vec3 shallow = vec3(.024, .176, .164);
-        vec3 creek = vec3(.048, .104, .090);
-        vec3 sea = mix(shallow, deep, smoothstep(12., 135., depth));
-        sea = mix(sea, creek, smoothstep(7., 35., -depth));
-        sea = mix(sea, vec3(.082, .214, .307), fresnel * .66);
-        sea *= .90 + variation * .20 + wave * .025;
-        float glint = pow(max(0., dot(reflect(-sun, n), eye)), 105.);
-        sea += glint * vec3(.67, .54, .38);
-        float wash = exp(-abs(depth - (1.4 + sin(time * 1.45 + p.x * .019 + variation * 1.6))) * .49);
-        float waveFoam = smoothstep(.72, .99, sin(depth * 1.1 + time * 1.62 + variation * 4.4))
-          * exp(-max(0., depth) * .185) * smoothstep(.5, 2.0, depth);
-        sea = mix(sea, vec3(.67, .76, .69), clamp((wash * .71 + waveFoam * .40) * (.44 + .55 * variation), 0., 1.));
+        float depth = p.x - coast(p);
+        vec3 deep = vec3(.019, .123, .177);
+        vec3 shallow = vec3(.061, .206, .191);
+        vec3 creek = vec3(.096, .156, .126);
+        vec3 water = mix(shallow, deep, smoothstep(0., 190., depth));
+        water = mix(water, creek, smoothstep(8., 50., -depth));
         float mist = 1.0 - exp(-length(cameraPosition - vWorld) * mistDensity);
-        gl_FragColor = vec4(mix(sea, horizon, mist), 1.);
+        gl_FragColor = vec4(mix(water, horizon, mist), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

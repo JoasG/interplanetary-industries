@@ -20,7 +20,7 @@ export function grainTexture(seed = 41, ribbed = false) {
       const rib = ribbed ? [5, 12, 4, -28, -10, -5, 0, 0][x % 8] : 0;
       const weather = 8 * Math.sin(x * Math.PI / 64) * Math.sin(y * Math.PI / 32) +
         5 * Math.sin((x + y) * Math.PI / 16);
-      const brightness = 222 + (noise() - 0.5) * 45 + rib + weather * (ribbed ? .18 : .58);
+      const brightness = 222 + (noise() - 0.5) * 23 + rib + weather * (ribbed ? .18 : .58);
       pixels.data.set([brightness, brightness, brightness, 255], (y * size + x) * 4);
     }
   }
@@ -35,17 +35,27 @@ export function grainTexture(seed = 41, ribbed = false) {
 export function makeMaterials() {
   const asphalt = grainTexture(41);
   const concrete = grainTexture(51);
+  const surface=concrete.image.getContext('2d');
+  // Fine saw cuts define the scale of a concrete loading apron.
+  surface.fillStyle='rgba(55,58,56,.35)';
+  surface.fillRect(0,0,1,128);surface.fillRect(0,0,128,1);
+  surface.fillStyle='rgba(255,255,255,.16)';
+  surface.fillRect(1,0,1,128);surface.fillRect(0,1,128,1);
+  concrete.needsUpdate=true;
   const rib = grainTexture(33, true);
   const standard = (color, options = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, ...options });
   return {
     asphalt: standard(0x535553, { map: asphalt, roughness: 1 }),
     gravel: standard(0xa49b7f, { map: concrete, roughness: 1 }),
     earth: standard(0x71694b, { map: concrete, roughness: 1 }),
-    turf: standard(0x666d4c, { map: concrete, roughness: 1 }),
+    turf: standard(0x777e56, { map: asphalt, roughness: 1 }),
     roofWarm: standard(0xb4a995, { map: rib, metalness: .12 }),
     asphaltDark: standard(0x4d5659, { map: asphalt, roughness: 1 }),
     concrete: standard(0xb7b4a7, { map: concrete, roughness: 0.94 }),
     slab: standard(0x8c9798, { map: concrete }),
+    charcoalPanel: standard(0x697b7d,{map:rib,metalness:.18}),
+    enamel: standard(0xd0d5cc, { map: rib, metalness: .12 }),
+    warmPanel: standard(0x9e8d75, { map: rib }),
     zinc: standard(0xa6bac2, { map: rib, metalness: 0.26 }),
     roof: standard(0xb8c4c9, { map: rib, metalness: 0.23 }),
     steel: standard(0x485457, { metalness: 0.36 }),

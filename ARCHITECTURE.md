@@ -2,20 +2,22 @@
 
 | Module | Verantwoordelijkheid |
 | --- | --- |
-| `src/data/` | Scenario, tijdsbalans, raket-, contract- en faciliteitsdefinities en grafische presets. |
-| `src/core/clock.js` | Spelminuten omzetten naar kalender en leesbare duur. |
-| `src/systems/operations.js` | Kasboek, contractvereisten, productie, voorbereiding, countdown en missie-uitkomst. Draait ook in Node. |
-| `src/worlds/` | Regionale topografie, wegen, faciliteitsposities en onbebouwde uitbreidingslocaties op meterschaal. |
-| `src/rendering/` | Three.js-camera, lucht en water, industriële modellen, voertuigposes en lanceereffecten. |
-| `src/ui/` | Managementdashboard, bediening, regionale navigatie en cinematic modus. |
-| `src/saves/local.js` | Lokale autosave en checkpoint, JSON import/export, schemaversie 2 en migratie van v1. |
-| `src/main.js` | Verbindt de simulatieklok met invoer, rendering en autosave. |
+| `src/data/` | Spelwaarden, faciliteitscatalogus, capaciteitsdelta's en grafische presets. |
+| `src/systems/operations.js` | Bestaande contract- en missielus, kasboek, tijd, fysieke uitbreidingen en voertuigstatus. |
+| `src/worlds/earth-layout.js` | Maatvaste Gulf Range, vaste faciliteits-ID's en verbonden wegennet met benoemde bogen en expliciete knopen. |
+| `src/worlds/expansion.js` | Deterministische plaatsing, terrein- en wegcontrole, toegangswegen en symbolische buffers rond teststanden. |
+| `src/worlds/earth-terrain.js` | Kustgrens, terreinhoogtes, tegels en instanced vegetatie per preset. |
+| `src/rendering/` | Three.js-omgeving, campusmodellen, rails, cameraframing, Falcon 9 en lanceerpresentatie. |
+| `src/ui/` | Managementdashboard, uitbreidingsprijzen, zoomsnelkoppelingen en cinematic modus. |
+| `src/saves/local.js` | Eén lokaal slot, JSON import/export, schemaversie 3 en migratie van v1 en v2. |
 | `scripts/` | Statische build en lokale HTTP-server. Relatieve URL's ondersteunen GitHub Pages-projectpaden. |
 
-De simulatie beheert stabiele voertuig-, contract- en missie-ID's. Bedragen zijn gehele USD, massa is kg en tijd is in spelminuten. Countdown en ascent bewaren hun eigen animatietijd. Uitrollen, oprichten en tanken volgen uit de geboekte voorbereidingstijd. De geserialiseerde seed bepaalt kansuitkomsten. De opslagadapter kan later worden vervangen zonder de simulatie aan te passen.
+De complexcentra en het regionale netwerk volgen de start-SVG in meters. De interne posities en rijroutes volgen de logistieke erven van v0.3a.1. Gebouwen, erven en railbed delen een plaatselijk geëgaliseerd terrein. Het speelbare cameragebied is circa 6 × 6 km. Grove achtergrondtegels laten de horizon doorlopen. Wegstroken volgen de gerenderde terreindriehoeken. Het netwerk is toegankelijk via `roadNetwork(expansions)`.
 
-Aardse faciliteits-ID's verwijzen naar locaties per complex. Dezelfde werelddata bevatten gereserveerde onbebouwde terreinen voor latere automatische plaatsing. Wegstroken volgen de hoogte van de gerenderde terreindriehoeken. Het terrein gebruikt tegels voor frustum-culling en herhaalde, gelicentieerde albedokaarten voor oppervlaktevariatie. [Terreinbronnen](assets/terrain/SOURCES.md)
+`industrial-buildings.js` bouwt gesloten dakprofielen, productiehallen, kantoren en functievleugels. `spaceport.js` bouwt de installatiegroepen, verharde erven en hun inrichting. De geometrie wordt per materiaal gebundeld. `coastal-foliage.js` genereert het gedeelde gebladerte voor vaste, gekruiste vlakken. Terreintegels mengen verschoven samples van de twee lokale CC0-texturen.
 
-Begroeiing gebruikt instancing en afstandsdetails. Gebouwdetails worden per campus en materiaal gegroepeerd en op afstand verborgen. Low, Medium en High bepalen renderbuffer, schaduwen, kijkafstand, begroeiing, details en effecten. De renderer cachet lokale schaduwen en tekent bij pauze opnieuw als het beeld verandert. De lucht gebruikt kijkrichtingen en kan buiten het zichtbereik van de grond blijven.
+`expansion.js` koppelt de aankoopvolgorde per faciliteit aan relatieve bouwposities, afmetingen en bouwvormen. Een interne upgrade houdt zijn aankoop-ID en telt mee voor de capaciteit. Hij heeft geen eigen gebouw. Onbruikbare reserveringen bij productie- en ondersteunende gebouwen vallen terug op een interne ingreep. Een nieuwe teststand vereist een vrije standplaats én een aansluitbare weg. De save bewaart de faciliteits-ID's in aankoopvolgorde. Bij het laden van een v0.3a-save worden de gekochte capaciteiten opnieuw geplaatst volgens de nieuwe indeling. Kas en operatie volgen de bestaande save. Gebouwen met hetzelfde aankoop-ID maar een andere plaatsing worden bij import opnieuw opgebouwd.
 
-Bij volgen worden het camerastandpunt en het orbitdraaipunt met dezelfde voertuigverplaatsing opgeschoven. Rotatie en zoom blijven onder controle van de speler. Latere werelden kunnen eigen plaatsings- en transportmodules gebruiken.
+De renderer groepeert geometrie per materiaal en gebruikt instancing en frustum-culling. Presets veranderen resolutie, begroeiingsdichtheid, schaduwen, zichtafstand en effecten. Water en lucht zijn statisch. De lucht wordt vanuit kijkrichtingen getekend en blijft zichtbaar als objecten door de clipgrens verdwijnen. De camera verplaatst het orbitdraaipunt en het camerastandpunt samen met het actieve voertuig. Na separatie verschuift het draaipunt naar de tweede trap.
+
+De kalender loopt op 1× met 72 spelminuten per echte seconde. Uitrol, countdown en ascent gebruiken vaste visuele snelheden en respecteren pauze. Opslag en presets gebruiken aparte sleutels. De klok pauzeert als het tabblad verborgen wordt. De fase in de save bepaalt de positie van het voertuig bij hervatten.

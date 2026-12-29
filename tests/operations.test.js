@@ -14,7 +14,7 @@ const flightDuration = scenario.countdownSeconds + scenario.flightSeconds;
 function prepare(state, checks = 'standard', offer = defaultContractId) {
   assert.equal(acceptContract(state, checks, offer), '');
   setSpeed(state, 20);
-  advance(state, 10);
+  advance(state, 40);
   assert.equal(state.mission.phase, 'ready');
   assert.equal(state.speed, 0);
 }
@@ -83,12 +83,12 @@ test('preparation exposes rollout, erection, and propellant loading on the same 
   acceptContract(state, 'standard');
   assert.equal(preparationStage(state), 'Rollout to the pad');
   assert.equal(preparationProgress(state), 0);
-  advance(state, 9);
+  advance(state, 7.2);
   assert.equal(preparationStage(state), 'Vehicle erection');
   assert.equal(preparationProgress(state), .6);
-  advance(state, 3.75);
+  advance(state, 3);
   assert.equal(preparationStage(state), 'Propellant loading');
-  advance(state, 2.25);
+  advance(state, 2);
   assert.equal(state.mission.phase, 'ready');
   assert.equal(state.speed, 0);
 });
@@ -100,7 +100,7 @@ test('pause stops countdown and ascent and launch runs at normal speed', () => {
   assert.equal(state.minutes, 2 * scenario.minutesPerSecond * 5);
   setSpeed(state, 0);
   advance(state, 100);
-  assert.equal(state.minutes, 120);
+  assert.equal(state.minutes, 2 * scenario.minutesPerSecond * 5);
   prepare(state);
   launch(state);
   setSpeed(state, 20);
@@ -138,16 +138,33 @@ test('a missed window charges preparation and releases the unflown rocket', () =
   assert.equal(state.mission.vehicleId, 1);
 });
 
-test('a failed flight consumes the vehicle without paying the award', () => {
+test('later on-time flights succeed and pay the contracted award once', () => {
   const state = createGame();
   state.nextFlight = 2;
-  state.rng = 1964;
   prepare(state, 'extended');
   launch(state);
-  advance(state, flightDuration);
-  assert.equal(state.mission.phase, 'failed');
+  advance(state, flightDuration + 20);
+  assert.equal(state.mission.phase, 'success');
   assert.equal(state.vehicle, null);
-  assert.equal(state.cash, scenario.startingCash - extended.cost);
+  const cash = scenario.startingCash - extended.cost + introductory.award;
+  assert.equal(state.cash, cash);
+  advance(state, 200);
+  assert.equal(state.cash, cash);
+});
+
+test('the calendar has 100× while rollout takes the same real time at every running speed', () => {
+  const first = createGame();
+  const second = createGame();
+  setSpeed(second, 100);
+  advance(second, 1);
+  assert.equal(second.minutes, 7200);
+  const start = second.minutes;
+  for (const state of [first, second]) {
+    acceptContract(state, 'standard');
+    advance(state, 4);
+  }
+  assert.equal(first.minutes, second.minutes - start);
+  assert.equal(preparationProgress(first), preparationProgress(second));
 });
 
 test('invalid actions and insufficient capital leave all game state intact', () => {

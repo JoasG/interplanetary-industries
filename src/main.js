@@ -1,6 +1,6 @@
 import { defaultGraphicsPreset, graphicsPresets } from './data/graphics.js';
 import { scenario } from './data/scenario.js';
-import { advance, acceptContract, createGame, launch, manufactureVehicle, setSpeed } from './systems/operations.js';
+import { advance, acceptContract, createGame, expandFacility, launch, manufactureVehicle, setSpeed } from './systems/operations.js';
 import { localSaves, saveFiles } from './saves/local.js';
 import { createDashboard } from './ui/dashboard.js';
 import { createEarthView } from './rendering/earth-view.js';
@@ -43,7 +43,7 @@ async function switchGame(next, reset = false) {
   dashboard.resetSelection();
   dashboard.render(state);
   dashboard.selectTab('operations');
-  dashboard.moveCamera('coast');
+  dashboard.moveCamera('region');
   dashboard.storage('Autosaved locally');
 }
 
@@ -68,21 +68,23 @@ const dashboard = createDashboard({
     operate(() => acceptContract(state, checks, contractId), state.speed ? 'Launch preparation started.' : 'Contract accepted. Resume time to prepare the vehicle.');
   },
   launch() { operate(() => launch(state)); },
+  expand(id) { operate(() => expandFacility(state, id), 'Facility expanded.'); },
   manufacture() {
     operate(() => manufactureVehicle(state), state.speed ? 'Vehicle production started.' : 'Production scheduled. Resume time to begin manufacturing.');
   },
   async save() {
-    await saves.save(state, 'manual');
+    await saves.save(state);
     allowAutosave = true;
-    dirty = true;
-    await autosave();
-    dashboard.flash('Manual checkpoint saved.');
+    dirty = false;
+    lastSaved = performance.now();
+    dashboard.storage('Saved locally');
+    dashboard.flash('Game saved.');
   },
   async load() {
-    const checkpoint = await saves.load('manual');
-    if (!checkpoint) throw new Error('No manual checkpoint yet.');
+    const checkpoint = await saves.load();
+    if (!checkpoint) throw new Error('No local save yet.');
     await switchGame(checkpoint);
-    dashboard.flash('Manual checkpoint loaded. Time is paused.');
+    dashboard.flash('Local save loaded. Time is paused.');
   },
   export() {
     const url = URL.createObjectURL(new Blob([files.export(state)], { type: 'application/json' }));
@@ -109,7 +111,7 @@ const dashboard = createDashboard({
 });
 
 try {
-  const saved = await saves.load() ?? await saves.load('manual');
+  const saved = await saves.load();
   if (saved) {
     saved.speed = 0;
     state = saved;
@@ -128,7 +130,7 @@ try {
 
 try {
   view = createEarthView(document.getElementById('world'),
-    id => dashboard.selectTab('facilities', id), active => dashboard.setFollow(active), quality);
+    id => dashboard.selectTab('facilities', id), active => dashboard.setFollow(active), quality, points => dashboard.setMap(points));
 } catch (error) {
   console.error('Unable to initialize the Gulf Range 3D view.', error);
   dashboard.setNoWorld();
@@ -156,7 +158,11 @@ function frame(now) {
 
 document.addEventListener('visibilitychange', () => {
   previousFrame = performance.now();
-  if (document.hidden) void autosave();
+  if (document.hidden) {
+    setSpeed(state, 0);
+    dirty = true;
+    void autosave();
+  }
 });
 window.addEventListener('pagehide', () => { void autosave(); });
 requestAnimationFrame(frame);

@@ -71,13 +71,13 @@ export function makeLiftoff(scene, rocket) {
   const glow = new THREE.PointLight(0xffae51, 35, 22, 2);
   glow.position.y = -1.6;
   plume.add(glow);
-  const vent = new THREE.Vector3(earthLayout.pad.x + 1.85, launchRail.deckY + 32, earthLayout.pad.z);
+  const vent = new THREE.Vector3(earthLayout.pad1.x + 1.85, launchRail.deckY + 32, earthLayout.pad1.z);
   let stamp = '';
 
   return {
     resize(height) { smoke.material.uniforms.viewport.value = height; },
 
-    update(seconds, vapor, time, maxParticles) {
+    update(seconds, vapor, time, maxParticles, plumeY) {
       const burning = seconds !== null;
       const key = `${seconds}|${vapor ? time : 0}|${maxParticles}`;
       if (key === stamp) return;
@@ -87,8 +87,12 @@ export function makeLiftoff(scene, rocket) {
       if (!smoke.visible) return;
       const amount = burning ? maxParticles : Math.floor(maxParticles * .35);
       geometry.setDrawRange(0, amount);
-      if (burning) plume.scale.set(1 + .095 * Math.sin(seconds * 49),
-        .34 + .73 * Math.min(seconds, 1.1) + .13 * Math.sin(seconds * 29), 1);
+      if (burning) {
+        plume.position.y = plumeY;
+        const scale = plumeY > 0 ? .43 : 1;
+        plume.scale.set(scale * (1 + .095 * Math.sin(seconds * 49)),
+          scale * (.34 + .73 * Math.min(seconds, 1.1) + .13 * Math.sin(seconds * 29)), scale);
+      }
       const age = seconds ?? time;
 
       for (let i = 0; i < amount; i++) {
@@ -109,7 +113,7 @@ export function makeLiftoff(scene, rocket) {
         const birth = particle.radial * (ground ? 5.8 : scenario.flightSeconds * .91);
         const lifetime = age - birth;
 
-        if (lifetime < 0 || lifetime > 9) {
+        if (lifetime < 0 || lifetime > 9 || (!ground && plumeY > 0 && birth > scenario.flightSeconds * .61)) {
           alphas[i] = 0;
           sizes[i] = 0;
           continue;
@@ -118,7 +122,7 @@ export function makeLiftoff(scene, rocket) {
         const spread = ground ? lifetime * 9.9 + 1.1 : lifetime * 1.8;
         const radial = spread * (.28 + particle.radial * .85);
         positions[j] = source.x + Math.cos(particle.angle) * radial + lifetime * 2.7;
-        positions[j + 1] = ground ? earthLayout.pad.y + 1.9 + lifetime * (.91 + particle.radial * 1.73)
+        positions[j + 1] = ground ? earthLayout.pad1.y + 1.9 + lifetime * (.91 + particle.radial * 1.73)
           : Math.max(2.4, source.y - 7 - lifetime * (3.3 - particle.radial));
         positions[j + 2] = source.z + Math.sin(particle.angle) * radial + lifetime * (ground ? -3.6 : 1.1);
         sizes[i] = (ground ? 7 : 3.4) + lifetime * (ground ? 4.9 : 2.3) + particle.radial * 7;

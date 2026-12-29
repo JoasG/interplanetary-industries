@@ -1,0 +1,1 @@
+Generated concept art, not actual game screenshots or engineering plans. Richer than target High. Master visual approved for general arrangement only; scale labels inaccurate, building names/dimensions superseded by catalog. No active engine tests, interiors, waves, legs/fins or extra buildings in v0.3. Use SVG for geometry. JPEG copies compressed to reduce package size.
