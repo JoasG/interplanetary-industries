@@ -1,8 +1,9 @@
-# Ontwikkelregels
+# Interplanetary Industries
 
-- Werk uitsluitend in Interplanetary-Industries. Gebruik voor deze game een eigen GitHub-repository zodra de designer om publicatie vraagt.
-- De designer beslist over spelontwerp. Gebruik [GAME_DESIGN.md](GAME_DESIGN.md) en de lokale `STARBASE_REFERENCE.webp` indien aanwezig als bron voor eisen en grafische richting.
-- Werk zelfstandig, sequentieel en zonder subagents. Lees per sessie alleen de relevante bestanden. Gebruik compacte updates.
-- Houd simulatie, Three.js-weergave, UI en opslag gescheiden. Plaats voorlopige spelwaarden in `src/data/` en aardse locaties in `src/worlds/`.
-- Houd de desktopgame statisch publiceerbaar, met eigen of correct gelicentieerde assets en zo weinig mogelijk afhankelijkheden.
-- Test gewijzigde spelregels en hoofdflows. Houd [PROGRESS.md](PROGRESS.md) actueel. Raadpleeg [ARCHITECTURE.md](ARCHITECTURE.md) voor moduleverantwoordelijkheden en [README.md](README.md) voor start, tests en publicatie.
+Statische Three.js-managementgame voor desktopbrowsers. De speler beheert vroege Falcon 9-operaties in Gulf Range.
+
+- Lees [PROGRESS.md](PROGRESS.md) voor de actuele versie, bekende afwijkingen en eerstvolgende stap. Gebruik de systeemtabel in [ARCHITECTURE.md](ARCHITECTURE.md) om alleen de broncode, ontwerpsecties en tests te openen die jouw wijziging raken.
+- De designer beslist over spelontwerp. [GAME_DESIGN.md](GAME_DESIGN.md) bevat de vastgelegde richting en roadmap. Voor de geometrie gelden de [Gulf Range-plannen en catalogus](design/v0.3/README.md).
+- Werk sequentieel, usage-efficiënt en zonder subagents. Beperk wijzigingen tot dit project. Gebruik voor browsercontroles alleen geïsoleerd Chromium met een tijdelijk profiel.
+- Houd spelregels, presentatie en opslag gescheiden. Houd prijzen en capaciteit in de definities, en bewaar bestaande saves. Verifieer spelregels met gerichte Node-tests en gebruik Developer Mode voor praktijkcontroles.
+- [README.md](README.md) beschrijft starten, Developer Mode, tests en de Pages-build. Werk [PROGRESS.md](PROGRESS.md) bij na een release. Publiceer op GitHub op verzoek van de designer.

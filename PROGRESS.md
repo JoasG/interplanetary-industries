@@ -1,67 +1,30 @@
-# Voortgang
+# Projectstatus · v0.3.1c
 
-## v0.3b · Lokale beoordelingsversie
+Lokale technische stabilisatieupdate van Interplanetary Industries. v0.3.1b kreeg 7,5/10 in de playtest. De volgende grote update is v0.4. De uitwerking daarvan volgt na feedback op deze update. [Spelontwerp en roadmap](GAME_DESIGN.md)
 
-- Complete Falcon 9- en losse componentorders gebruiken dezelfde fabrieksbays en opslag. Raketorders reserveren voorraad, bestellen tekorten en wachten op alle leveringen voordat assemblage begint. Annexen en interne upgrades tellen mee voor de capaciteit.
-- Werkelijke vracht rijdt van de fabrieken naar assemblage en van assemblage naar HIF. De transporter erector verzorgt uitrol en oprichting. Rijtijd is vast per route en blijft gelijk op 100×.
-- Drie procedurele aanbiedingen, meerdere actieve contracten, LEO-payloadcontrole, 20% bij acceptatie en het restant bij satellietvrijgave. Maandlasten, uitbreidingsprijzen, startkapitaal en kasboek zijn verbonden met de operationele spelstatus.
-- De gescripte 60-secondenmissie loopt van uitrol tot satellietvrijgave, met hoogte, snelheid, missieklok en gesynthetiseerd lanceergeluid. Tracking volgt de tweede trap na separatie en herstelt de eerdere camera en tijdsversnelling bij stoppen of voltooien.
-- Acht Engelstalige hoofdmenu's, Settings, inklapbaar managementpaneel, cinematografische weergave en tijdelijke meldingen. Save v4 bewaart de volledige operatie in één lokaal slot met migratie, JSON import/export en pauze bij laden en tabbladwissel.
+## Huidige game
 
-### Spelwaarden
+- Gulf Range heeft drie complexen, dertien betaalde vaste faciliteiten, één transporter erector en organische uitbreidingen. De speler start in 2010 met $50M en één lanceerklare Falcon 9 v1.0.
+- Commerciële contracten betalen 20% bij acceptatie en het restant bij satellietvrijgave. Drie reproduceerbare aanbiedingen gebruiken payload, deadlines en voertuiggeschiktheid. Bij een verlopen geaccepteerd contract wordt het voorschot teruggeboekt.
+- Complete raketorders en losse onderdelen gebruiken dezelfde gewogen productiebays. Hoofdorders sturen capaciteit, voorraadreservering, zichtbaar transport en exclusieve assemblage. Interne upgrades verkorten cycli en fysieke uitbreidingen voegen capaciteit toe.
+- Integratie, platform-turnaround en automatische brandstofaanvulling gebruiken speltijd. Met betaalde capaciteit kunnen meerdere missies tegelijk voorbereid of gevlogen worden. De visuele sequens van 60 seconden gaat van uitrol naar satellietvrijgave.
+- Acht managementmenu's, directe actielinks, camera en tracking, High/Medium/Low en lanceeraudio blijven beschikbaar. Developer Mode heeft aparte saves, zeven scenario's en onafhankelijke overrides. Save v5 en de bestaande v1–v4-migraties blijven in gebruik. [Starten en bedienen](README.md)
 
-De ontwerpwaarden voor 120 opslagunits, twee raketposities en 10.450 kg LEO-payload gelden als spelwaarden. De startfabrieken hebben twee bays per productiefunctie en de assemblage duurt 60 speldagen per raket. Wegtransport duurt 4 seconden voor fabrieksvracht en 9 seconden voor een complete raket. Een verlopen geaccepteerd contract boekt het voorschot terug zonder extra boete. De bestaande uitbreidingsprijzen en organische plaatsingsregels uit v0.3a.1 gelden. De productieplanning boekt eerst ruimte voor de ontbrekende kit zodat meerdere halve kits de opslag en assemblage niet kunnen blokkeren. De ruimteomgeving zit in een aparte presentatielaag binnen dezelfde Three.js-scène, zodat de baan en het orbitdoel doorlopen tijdens de overgang.
+## Technische wijzigingen
 
-### Controle
+De bedrijfsklok, lanceeroperaties, faciliteitsbeheer, orders, voorraad en logistiek hebben nu eigen modulegrenzen. De UI gebruikt dezelfde offertes, bezetting en productiewaarden als de simulatie. Hoogteberekening wordt gedeeld door plaatsing en terreinweergave. Vluchtmodellen en effecten zijn gescheiden van de camera en de presentatie van Gulf Range. [Systeemkaart en tests](ARCHITECTURE.md)
 
-- `pnpm test` en `pnpm build`. De 24 Node-tests omvatten de contract-, productie-, transport- en betalingscyclus, parallelle FIFO-orders, bestaande voorraad, volle opslag, onvoldoende kapitaal, annulering, uitbreiding, contractvernieuwing, overgewicht, alle tijdsstanden, maandkosten, save-migratie en herstel tijdens productie, transport en vlucht.
-- De kasstroomproef vanaf de echte startpositie kwam na drie lanceringen in het eerste jaar op $65,03M cash uit. Het minimum was $35,52M, met aan het einde nog een raket in assemblage en één onderweg naar HIF. De afzonderlijke capaciteitsproef leverde na aanloop zes lanceringen in het tweede jaar.
+## Bekende beperkingen en ontwerpafwijkingen
 
-- In geïsoleerd Chromium op 1440 × 900 en een Pages-projectpad is een nieuwe raket via fabricage, wegtransport en assemblage gelanceerd. De volledige sequentie liep in echte speeltijd door tot satellietvrijgave en de tweede betaling. De test controleerde ook draaien en zoomen, het volgen van de tweede trap, een voortijdige terugkeer, opnieuw volgen vanaf een ander standpunt en terugkeer na voltooiing. Een tweede missie voltooide op de achtergrond zonder camerabeweging.
-- De browsertest herlaadde tijdens fabricage, transport en een actieve missie. Ook de drie presets, de schermbediening, een organische aanbouw, een interne HIF-upgrade, een afgescheiden teststand, financiële blokkering na vroege uitbreidingen en de resetbevestiging zijn gecontroleerd. De verborgen-tabtest gebruikte een gecontroleerde browsergebeurtenis.
-- Beide browserproeven eindigden zonder gerapporteerde JavaScript- of WebGL-fouten. Beelden staan lokaal in `.browser/v03b-*.png`. De geluidsinstellingen zijn getest zonder beluistering. Andere browsers, andere apparaten en een prestatiebenchmark zijn buiten deze controle gebleven.
+- De start-SVG is het maatvaste uitgangspunt voor Gulf Range. Interne gebouwcentra, lokale wegen, poelen en de positie van de testopslag wijken af sinds de goedgekeurde wereldrevisies. De game gebruikt de bestaande plaatsing en modellen.
+- De deadlinebriefing voor v0.3 liet terugboeking van het voorschot open. De huidige game doet die terugboeking zonder extra boete. De commerciële lanceercyclus gebruikt vaste gescripte LEO-vluchten die bij voltooiing slagen.
+- De Developer Mode-optie **Ignore launch cooldown** omzeilt de actieve pad- en brandstofwachttijden. Het oudere bijschrift noemt nog een toekomstige cooldown.
+- De aanbiedingsgenerator, padweergave en opslagvalidatie gaan uit van de huidige voertuigfamilie, LEO en Gulf Range. Meerdere voertuigtypen op verschillende locaties vragen aanvullende koppeling bij de implementatie van die mijlpalen.
 
-## v0.3a.1 · Lokale beoordelingsversie
+## Releasecontrole
 
-De vorige versie hergebruikte dezelfde hal voor alle productiefuncties en plaatste de volgende aanbouw tegen de laatst gekochte module. Losse terreinvlakjes en een plaatselijk begraven rail versterkten dat effect.
-
-- De motorenfabriek heeft een hoge machinehal en een lagere installatiestrook. De constructiefabriek heeft drie zaagtandbeuken en opslagbokken. De assemblagehal heeft een groot kopportaal en een buitenkraan. Het magazijn heeft verhoogde docks en een luifel. Het kantoor heeft twee verdiepingen en een eigen parkeerhof. De laadhoven sluiten aan op de interne rijroutes.
-- Het lanceercomplex heeft een doorlopend railbed, pompskids, een leidingbrug, tankgroepen, een waterreservoir en een controleblok. De teststand heeft werkbordessen, trappen, een deflector en lage bermen. De testopslag ligt verder van de stand. De spelbuffer geldt nu ook voor fysieke opslaguitbreidingen.
-- Gebouwspecifieke bouwposities, interne capaciteitsstappen en aparte standplaatsen vervangen de ketens. De capaciteit en aanschafkosten volgen de bestaande spelregels. Een oude save krijgt de nieuwe gebouwen en plaatsing voor zijn betaalde uitbreiding.
-- De regionale afstanden, kustlijn en Falcon 9 blijven de basis van de wereld. Afwijkingen van de start-SVG betreffen de interne centra, lokale routes, vorm van de waterplassen en de verplaatste testopslag. De mature-SVG is gebruikt als groeirichting.
-- Alle nieuwe modellen, materialen en begroeiing zijn in het project gemaakt. De twee bestaande Poly Haven-texturen zijn CC0. De referentiebeelden worden uitsluitend als ontwerpbron gebruikt. [Assetverantwoording](assets/terrain/SOURCES.md) · [Architectonische referentie voor Hawthorne en SLC-40](https://www.nasa.gov/wp-content/uploads/2015/06/694074main_SpaceXCRS-1PressKit.pdf#page=22)
-
-### Controle en grenzen
-
-De statische build en 21 Node-tests slagen. Daarbij zitten herhaald kopen, terugladen, footprintcontrole, wegverbindingen, testbuffers en de contractlus. De geïsoleerde Chromium-test op een Pages-achtig subpad doorliep de drie presets, camerabediening, twee betaalde uitbreidingen, save-import/export, laden tijdens vlucht, separatie, uitbetaling en nieuwe productie.
-
-De beelden in `.browser/031-*.jpg` tonen het regio-overzicht, speelperspectief, een close-up, een verticaal productieplan en de drie gegroeide campussen. Voor de groeicontrole kreeg een aparte testsituatie extra kasgeld. De begroeiing gebruikt gedeelde vlakken, de bodem hergebruikt twee brontexturen en op afstand blijven kleine geveldetails beperkt leesbaar. Er is geen prestatietest op andere apparaten uitgevoerd.
-
-Open de draaiende [lokale build](http://127.0.0.1:5187/). Na stoppen start `PORT=5187 pnpm dev` vanuit deze projectmap de game opnieuw. Browseropslag is poortgebonden. Een save van poort 5183 kan via **Saves → Import JSON** worden overgezet. De volgende mijlpaal wacht op beoordeling.
-
-## Historie
-
-## v0.3a · Wereld en infrastructuur
-
-- Het ontwerppakket staat compleet onder `design/v0.3/`. De 26 bestanden zijn na uitpakken tegen de ZIP gecontroleerd.
-- Gulf Range gebruikt de start-SVG op meterschaal. Productie ligt noordwest, launch noordoost bij de kust en de testlocatie zuidwest. Eén hoofdweg met aftakkingen verbindt de dertien vaste faciliteiten. De transporter erector rijdt over de integratierail tussen HIF en platform.
-- Fysieke uitbreiding vanuit Facilities met directe prijs en capaciteit, muuraansluitende aanbouwen of een afgescheiden teststand met automatisch aangesloten toegangsweg.
-- High als standaard. Statisch kustwater en daglicht, vegetatieclusters en afzonderlijke materialen voor industrie, wegen en terrein. Regio-overzicht, facility close-ups, cinematic modus, camera tot nabij grondniveau en volgen van de tweede trap na separatie.
-- Nieuwe start met $50M en één betaalde Falcon 9. De bestaande contractlus blijft beschikbaar. Tijdige lanceringen slagen. Oudere saves behouden kas en operatie bij migratie naar versie 3.
-
-## Verificatie
-
-- `pnpm test` (20 tests) en `pnpm build` slagen. De tests omvatten het schaalplan, wegverbindingen, voetafdrukken, groei, symbolische testbuffers, missievoortgang en legacy saves.
-- In geïsoleerd Chromium op een Pages-achtig subpad zijn alle presets, camerastandpunten, pan, cinematic modus, het zwartvlakscenario, betaalde uitbreidingen, opslag, de volledige missiecyclus en het volgen na separatie gecontroleerd. De browser rapporteerde geen fouten. Getest op 1440 × 900 en op een kleinere desktopweergave van 1200 × 760.
-- Korte panoramabeweging in het regio-overzicht op High bij 1440 × 900. De meting gaf circa 60 fps op Apple M2 via ANGLE Metal. Dezelfde korte controle met SwiftShader-softwareweergave gaf circa 2 fps op High en 3 fps op Low. Langere sessies en andere GPU's zijn niet gebenchmarkt.
-- Schermafbeeldingen van het regio-overzicht, productiecomplex, lanceercomplex, testcomplex, een aanbouw en de tweede trap staan lokaal in `.browser/`.
-
-## Grenzen
-
-- Uitbreidingen voegen zichtbare fysieke capaciteit toe. De productielus en de inert getoonde teststand gebruiken die capaciteit pas in een volgende mijlpaal. De buffers zijn fictieve spelafstanden.
-- De historische vorm, diameter en negen Merlin 1C-motoren volgen de eerste vlucht. De lanceringssequentie en trapbewegingen zijn gecomprimeerd voor de presentatie. [SpaceX-perskit voor testvlucht 1](https://nbbd.com/events/spacex/100604-Falcon9PressKit.pdf#page=6)
-- De terreintexturen zijn de bestaande lokale CC0-assets en de conceptbeelden blijven ontwerpreferenties. [Terreinbronnen](assets/terrain/SOURCES.md)
-
-## Volgende stap
-
-Laat de designer v0.3a lokaal beoordelen. Publicatie en het begin van v0.3b wachten op die goedkeuring.
+- Voor en na de reorganisatie slagen de 38 Node-tests. De statische build slaagt.
+- Een eenmalige vergelijking met v0.3.1b voor de zeven scenario's geeft 63 identieke save-snapshots inclusief decodeer/encodeerrondgang en 1.197 identieke managementpanelweergaven.
+- Geïsoleerd Chromium op 1440 × 900 doorliep een Pages-projectpad met beide terreintexturen, acht menu's, directe links, offertes, prioriteit, presets, gebouwuitbreidingen en herladen tijdens productie, vracht en vlucht. Developer Mode, gescheiden save-slots, missiebetaling en cameraterugkeer met twee missies slagen zonder JavaScript- of WebGL-fouten. De screenshots van groei, kust en separatie zijn visueel gecontroleerd. De audiocontrole mat afteltonen en de inzet van motorgeluid.
+- GitHub-publicatie, andere browsers en GPU's, langdurige prestatiemetingen en een luistertest vallen buiten deze releasecontrole.
+- De lokale releasebuild staat op [poort 5187](http://127.0.0.1:5187/). Releasehistorie tot en met v0.3.1b staat in het [archief](design/archive/PROGRESS_through_031b.md).

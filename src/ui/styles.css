@@ -467,3 +467,41 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.5; }
 .field input[type="number"] { width: 100%; color: var(--text); background: #172531; border: 1px solid var(--line); padding: 8px; }
 .history summary { padding: 9px 0; cursor: pointer; color: var(--accent); }
 .history .stats { margin: 6px 0; }
+
+.developer-panel {
+  position: absolute;
+  z-index: 20;
+  top: .75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(28rem, calc(100vw - 2rem));
+  border: 1px solid #c69346;
+  border-radius: .4rem;
+  background: #18212a;
+  color: #fff1d2;
+  box-shadow: 0 .25rem 1rem #0008;
+}
+.developer-panel summary {
+  padding: .5rem .75rem;
+  background: #3b2b19;
+  color: #ffda92;
+  cursor: pointer;
+  font-weight: 700;
+}
+.developer-controls {
+  display: grid;
+  gap: .6rem;
+  padding: .75rem;
+  max-height: calc(100vh - 9rem);
+  overflow: auto;
+}
+.developer-controls fieldset { display: grid; gap: .25rem; border: 1px solid #52616a; }
+.developer-controls label { display: flex; align-items: center; gap: .5rem; }
+.developer-scenario, .developer-controls form, .developer-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.developer-controls input[type="number"] { width: 10rem; }
+.developer-controls button { border: 1px solid #60707c; padding: .3rem .5rem; }
+
+.panel-item { scroll-margin-block: .6rem; }
+.panel-item:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+.panel-item details { margin-block: .6rem; }
+.panel-item summary { cursor: pointer; }

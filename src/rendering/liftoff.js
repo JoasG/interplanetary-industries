@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { cues } from '../data/flight.js';
-import { earthLayout, launchRail } from '../worlds/earth-layout.js';
 import { ascent } from './launch-motion.js';
 import { seeded } from './model-tools.js';
 
@@ -24,6 +23,8 @@ export function makeLiftoff(scene, rocket) {
   const smoke = new THREE.Points(geometry, new THREE.ShaderMaterial({
     uniforms: { viewport: { value: 720 } },
     vertexShader: `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       attribute float diameter, alpha;
       attribute vec3 shade;
       varying vec3 vShade;
@@ -32,15 +33,18 @@ export function makeLiftoff(scene, rocket) {
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
+        #include <logdepthbuf_vertex>
         gl_PointSize = clamp(diameter * viewport / max(1.0, -mv.z), 1.0, 132.0);
         vShade = shade;
         vAlpha = alpha;
       }
     `,
     fragmentShader: `
+      #include <logdepthbuf_pars_fragment>
       varying vec3 vShade;
       varying float vAlpha;
       void main() {
+        #include <logdepthbuf_fragment>
         vec2 p = gl_PointCoord * 2.0 - 1.0;
         float falloff = max(0.0, 1.0 - dot(p, p));
         gl_FragColor = vec4(vShade * (1.0 + .26 * p.y), falloff * falloff * vAlpha);
@@ -71,37 +75,47 @@ export function makeLiftoff(scene, rocket) {
   const glow = new THREE.PointLight(0xffae51, 35, 22, 2);
   glow.position.y = -1.6;
   plume.add(glow);
-  const vent = new THREE.Vector3(earthLayout.pad1.x + 1.85, launchRail.deckY + 32, earthLayout.pad1.z);
+  const vent = new THREE.Vector3();
   let stamp = '';
 
   return {
     resize(height) { smoke.material.uniforms.viewport.value = height; },
 
-    update(seconds, vapor, time, maxParticles, plumeY) {
-      const burning = seconds !== null && (seconds < cues.meco - cues.liftoff ||
-        (seconds >= cues.ignition - cues.liftoff && seconds < cues.seco - cues.liftoff));
-      const key = `${seconds}|${vapor ? time : 0}|${maxParticles}`;
+    update(elapsed, vapor, time, maxParticles, plumeY, rail) {
+      const seconds = elapsed === null ? null : elapsed - cues.liftoff;
+      const preIgnition = seconds !== null && seconds >= -.75;
+      const main = preIgnition && elapsed < cues.meco + .35;
+      const vacuum = elapsed !== null && elapsed >= cues.ignition && elapsed < cues.seco + .45;
+      const strength = main ? THREE.MathUtils.smoothstep(seconds, -.75, .75) *
+        (1 - THREE.MathUtils.smoothstep(elapsed, cues.meco, cues.meco + .35)) :
+        vacuum ? THREE.MathUtils.smoothstep(elapsed, cues.ignition, cues.ignition + .65) *
+        (1 - THREE.MathUtils.smoothstep(elapsed, cues.seco, cues.seco + .45)) : 0;
+      const key = `${elapsed}|${vapor ? time : 0}|${maxParticles}|${rail.deckY}`;
       if (key === stamp) return;
       stamp = key;
-      plume.visible = burning;
-      smoke.visible = (burning && seconds < cues.meco - cues.liftoff) || vapor > .02;
-      if (burning) {
+      vent.set(rail.to[0] + 1.85, rail.deckY + 32, rail.to[1]);
+      plume.visible = strength > .001;
+      const exhaustSmoke = preIgnition && elapsed < cues.meco + 9;
+      smoke.visible = exhaustSmoke || vapor > .02;
+      if (plume.visible) {
         plume.position.y = plumeY;
-        const scale = plumeY > 0 ? .43 : 1;
-        plume.scale.set(scale * (1 + .095 * Math.sin(seconds * 49)),
-          scale * (.34 + .73 * Math.min(seconds, 1.1) + .13 * Math.sin(seconds * 29)), scale);
+        const scale = vacuum ? .58 : 1;
+        plume.scale.setScalar(scale * (.42 + .58 * strength));
+        plume.scale.y *= (.45 + .62 * strength) * (1 + .11 * Math.sin(elapsed * 29));
+        glow.intensity = (vacuum ? 16 : 43) * strength;
+        for (const layer of plume.children) if (layer.isMesh) layer.material.opacity = strength;
       }
       if (!smoke.visible) return;
-      const amount = burning ? maxParticles : Math.floor(maxParticles * .35);
+      const amount = exhaustSmoke ? maxParticles : Math.floor(maxParticles * .35);
       geometry.setDrawRange(0, amount);
-      const age = seconds ?? time;
+      const age = (seconds ?? 0) + .75;
 
       for (let i = 0; i < amount; i++) {
         const particle = particles[Math.floor(i * count / amount)];
         const j = i * 3;
-        if (!burning) {
+        if (!exhaustSmoke) {
           const cycle = (time * .38 + particle.delay * 3) % 1;
-          const rootY = i < amount * .64 ? vent.y : launchRail.deckY + .8;
+          const rootY = i < amount * .64 ? vent.y : rail.deckY + .8;
           positions[j] = vent.x + cycle * 9.5 + particle.breeze * (1 + cycle * 5);
           positions[j + 1] = rootY - cycle * 3.1 + Math.cos(particle.angle) * (cycle * 1.3);
           positions[j + 2] = vent.z + Math.sin(particle.angle) * cycle * 4.1;
@@ -111,7 +125,7 @@ export function makeLiftoff(scene, rocket) {
           continue;
         }
         const ground = i % 3 !== 2;
-        const birth = particle.radial * (ground ? 5.8 : cues.meco - cues.liftoff);
+        const birth = particle.radial * (ground ? 5.8 : cues.meco - cues.liftoff + .75);
         const lifetime = age - birth;
 
         if (lifetime < 0 || lifetime > 9) {
@@ -119,11 +133,11 @@ export function makeLiftoff(scene, rocket) {
           sizes[i] = 0;
           continue;
         }
-        ascent(ground ? 0 : birth, source);
+        ascent(ground ? 0 : birth - .75, source, rail);
         const spread = ground ? lifetime * 9.9 + 1.1 : lifetime * 1.8;
         const radial = spread * (.28 + particle.radial * .85);
         positions[j] = source.x + Math.cos(particle.angle) * radial + lifetime * 2.7;
-        positions[j + 1] = ground ? earthLayout.pad1.y + 1.9 + lifetime * (.91 + particle.radial * 1.73)
+        positions[j + 1] = ground ? rail.deckY - .55 + lifetime * (.91 + particle.radial * 1.73)
           : Math.max(2.4, source.y - 7 - lifetime * (3.3 - particle.radial));
         positions[j + 2] = source.z + Math.sin(particle.angle) * radial + lifetime * (ground ? -3.6 : 1.1);
         sizes[i] = (ground ? 7 : 3.4) + lifetime * (ground ? 4.9 : 2.3) + particle.radial * 7;

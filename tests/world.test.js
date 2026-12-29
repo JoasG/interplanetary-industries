@@ -1,14 +1,20 @@
+import { createGame } from '../src/core/game-state.js';
+import { advance } from '../src/core/simulation.js';
+import { facilities } from '../src/data/facilities.js';
+import { cargoRoute } from '../src/rendering/cargo.js';
+import { makeTerrain } from '../src/rendering/earth-terrain.js';
+import { regionFrame } from '../src/rendering/earth-view.js';
+import { ascent, ascentOrientation, launchPose } from '../src/rendering/launch-motion.js';
+import { buildRoad, buildTransport } from '../src/rendering/transport.js';
+import { acceptContract } from '../src/systems/contracts.js';
+import { expandFacility, expansionQuote } from '../src/systems/facilities.js';
+import { activeMission, launch } from '../src/systems/missions.js';
+import { asRoadCurve, complexes, earthLayout, launchRail, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
+import { coastX, groundHeight } from '../src/worlds/earth-surface.js';
+import { expansionRecord, footprintDistance, footprintsOverlap, planExpansion } from '../src/worlds/expansion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3, PerspectiveCamera } from 'three';
-import { facilities } from '../src/data/facilities.js';
-import { complexes, earthLayout, launchRail, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
-import { coastX, groundHeight } from '../src/worlds/earth-terrain.js';
-import { expansionQuote, footprintDistance, footprintsOverlap, planExpansion } from '../src/worlds/expansion.js';
-import { acceptContract, advance, createGame, expandFacility, launch } from '../src/systems/operations.js';
-import { launchPose } from '../src/rendering/launch-motion.js';
-import { cargoRoute } from '../src/rendering/cargo.js';
-import { regionFrame } from '../src/rendering/earth-view.js';
+import { Group, MeshBasicMaterial, PerspectiveCamera, Quaternion, Texture, TextureLoader, Vector3 } from 'three';
 
 test('the start master plan has 13 fixed assets, one transporter and the specified distances', () => {
   const { pad1, hif, merlin_test, test_control } = earthLayout;
@@ -90,21 +96,21 @@ test('overview fits the full set of facilities after expansion at desktop and na
 
 test('the launch vehicle travels east, erects, and clears the strongback before flight', () => {
   const state = createGame();
-  const parked = launchPose(state);
+  const parked = launchPose(activeMission(state));
   assert.equal(parked.x, launchRail.from[0]);
   assert.equal(parked.tilt, -Math.PI / 2);
   const contract = state.offers[0].id;
   acceptContract(state, contract);
   launch(state, contract);
-  advance(state, 4);
-  const rollout = launchPose(state);
+  advance(state, 6 * 20 + 4);
+  const rollout = launchPose(activeMission(state));
   assert.ok(rollout.x > parked.x && rollout.x < launchRail.to[0]);
   advance(state, 3.2);
-  const erecting = launchPose(state);
+  const erecting = launchPose(activeMission(state));
   assert.equal(erecting.x, launchRail.to[0]);
   assert.ok(erecting.tilt > parked.tilt && erecting.tilt < 0);
   advance(state, 7);
-  const countdown = launchPose(state);
+  const countdown = launchPose(activeMission(state));
   assert.equal(countdown.tilt, 0);
   assert.ok(countdown.arm < 0);
 });
@@ -118,19 +124,19 @@ test('mature campuses keep paid capacity while physical growth stays within the 
     for(const [id, item] of Object.entries(facilities)) {
       if(!item.upgrade) continue;
       const before=expansionQuote(state,id);
-      if(!before.site) { assert.equal(id,'merlin_test'); continue; }
+      if (!before.site) continue;
       assert.equal(expandFacility(state,id),'');
       const site=state.expansions.at(-1);
-      assert.equal(expansionQuote(state,id).capacity,before.capacity+item.upgrade.gain);
+      assert.equal(expansionQuote(state,id).capacity,before.capacity + before.gain);
       sites.push(site);
       if(site.internal) continue;
       assert.ok(occupied.every(other=>!footprintsOverlap(other,site)),site.id);
       occupied.push(site);
     }
   }
-  assert.ok(sites.filter(site=>site.internal).length>30);
+  assert.ok(sites.every(site => !site.internal));
   assert.ok(sites.filter(site=>site.form==='stand').length>=5);
-  assert.deepEqual(restoreExpansions(sites.map(site=>site.parentId)),sites);
+  assert.deepEqual(restoreExpansions(sites.map(expansionRecord)),sites);
   assert.equal(restoreExpansions(Array(201).fill('engine')).length,201);
 });
 
@@ -142,5 +148,50 @@ test('cargo routes connect each factory and the HIF on existing roads', () => {
       const a = path[i - 1], b = path[i];
       assert.ok(a.curve.getPoint(a.reverse ? 0 : 1).distanceTo(b.curve.getPoint(b.reverse ? 1 : 0)) < 1e-9);
     }
+  }
+});
+
+test('pavement covers shared nodes and stays above the rendered ground at base and detached roads', t => {
+  t.mock.method(TextureLoader.prototype, 'load', () => new Texture());
+  const height = makeTerrain(new Group(), () => {});
+  const materials = new Proxy({}, { get: (target, key) => target[key] ??= new MeshBasicMaterial() });
+  const scene = new Group();
+  buildTransport(scene, materials, height);
+  const roadGroups = scene.children.slice(0, roadCurves.length);
+  const state = createGame();
+  state.cash = 1_000_000_000;
+  while (!expandFacility(state, 'merlin_test')) {
+    roadGroups.push(buildRoad(scene, materials, height, asRoadCurve(state.expansions.at(-1).road)));
+  }
+  const caps = new Set();
+  for (const group of roadGroups) for (const piece of group.children) {
+    if (piece.material !== materials.asphalt) continue;
+    const position = piece.geometry.attributes.position;
+    if (piece.geometry.type === 'CircleGeometry') caps.add(`road:${position.getX(0)}:${position.getZ(0)}`);
+    const vertices = piece.geometry.index.array;
+    for (let i = 0; i < vertices.length; i += 3) {
+      const [a, b, c] = vertices.subarray(i, i + 3);
+      for (let u = 0; u <= 5; u++) for (let v = 0; v <= 5 - u; v++) {
+        const sample = axis => (position[axis](a) * (5 - u - v) + position[axis](b) * u + position[axis](c) * v) / 5;
+        assert.ok(sample('getY') > height(sample('getX'), sample('getZ')), 'Buried pavement');
+      }
+    }
+  }
+  const connections = new Map();
+  for (const { from, to } of roadNetwork(state.expansions).edges) for (const id of [from, to]) {
+    connections.set(id, (connections.get(id) ?? 0) + 1);
+  }
+  for (const [id, count] of connections) if (count > 1) assert.ok(caps.has(id), 'Missing pavement at ' + id);
+});
+
+test('the first five seconds of ascent are vertical and pitch follows the velocity tangent', () => {
+  const start = ascent(0), initial = ascent(5);
+  assert.equal(initial.x, start.x);
+  assert.equal(initial.z, start.z);
+  assert.ok(initial.y - start.y > 45);
+  for (const time of [1, 5, 6, 12, 24, 35, 44]) {
+    const tangent = ascent(time + .001).sub(ascent(time - .001)).normalize();
+    const axis = new Vector3(0, 1, 0).applyQuaternion(ascentOrientation(time, launchRail, new Quaternion()));
+    assert.ok(tangent.dot(axis) > .99999, `Attitude at T+${time}`);
   }
 });

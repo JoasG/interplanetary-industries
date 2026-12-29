@@ -1,10 +1,15 @@
+import { createGame } from '../src/core/game-state.js';
+import { advance, setSpeed } from '../src/core/simulation.js';
+import { cues, sequenceSeconds } from '../src/data/flight.js';
+import { day } from '../src/data/scenario.js';
+import { falcon } from '../src/data/vehicles.js';
+import { decodeSave, encodeSave, localSaves, saveFiles, saveKey } from '../src/saves/local.js';
+import { acceptContract } from '../src/systems/contracts.js';
+import { expandFacility } from '../src/systems/facilities.js';
+import { activeMission, launch } from '../src/systems/missions.js';
+import { orderRocket } from '../src/systems/orders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { falcon } from '../src/data/scenario.js';
-import { cues, sequenceSeconds } from '../src/data/flight.js';
-import { acceptContract, activeMission, advance, createGame, expandFacility, launch, setSpeed } from '../src/systems/operations.js';
-import { orderRocket } from '../src/systems/production.js';
-import { decodeSave, encodeSave, localSaves, saveFiles, saveKey } from '../src/saves/local.js';
 
 function storageFixture() {
   const data = new Map();
@@ -33,7 +38,7 @@ test('mid-production and mid-transport snapshots resume exact work with no dupli
   orderRocket(state, falcon.id);
   setSpeed(state, 100);
   advance(state, 1);
-  assert.equal(state.orders[0].lines[0].ends.length, 2);
+  assert.equal(state.orders[0].lines[0].work.length, 1);
   const restored = roundTrip(state);
   advance(state, 2);
   advance(restored, 2);
@@ -53,7 +58,9 @@ test('mid-launch and deployment saves progress exactly once', () => {
   const id = state.offers[0].id;
   acceptContract(state, id);
   launch(state, id);
-  advance(state, cues.countdown + 2);
+  const preparing = roundTrip(state);
+  assert.deepEqual(preparing, state);
+  advance(state, 6 * day / 72 + cues.countdown + 2);
   const restored = roundTrip(state);
   advance(restored, cues.deployment - cues.countdown);
   assert.ok(activeMission(restored).elapsed > cues.deployment);
@@ -70,7 +77,7 @@ test('construction order round-trips with exact identifiers, geometry and capita
   assert.equal(expandFacility(game, 'engine'), '');
   assert.equal(expandFacility(game, 'merlin_test'), '');
   const json = files.export(game);
-  assert.equal(JSON.parse(json).version, 4);
+  assert.equal(JSON.parse(json).version, 5);
   assert.deepEqual(await files.import(new Blob([json])), game);
   await assert.rejects(files.import({ size: 5 * 1024 * 1024, text: () => assert.fail('Read oversized input') }), /too large/);
   const invalid = JSON.parse(json);
@@ -121,4 +128,24 @@ test('legacy saves migrate cash, physical expansion, pending vehicle and in-flig
   advance(game, 18);
   assert.equal(game.fleet[0].status, 'ready');
   assert.equal(game.cash, old.cash);
+});
+
+test('v4 paid bays and work migrate without losing in-progress parts', () => {
+  const state = createGame();
+  orderRocket(state, falcon.id);
+  const order = state.orders[0];
+  delete order.priority;
+  order.lines[0].queued -= 2;
+  for (const line of order.lines) {
+    line.ends = line === order.lines[0] ? [3 * day, 4 * day] : [];
+    delete line.work;
+  }
+  order.kit = true;
+  state.expansions = ['engine', 'engine'];
+  const migrated = decodeSave(JSON.stringify({ version: 4, state }));
+  assert.equal(migrated.orders[0].priority, 'normal');
+  assert.deepEqual(migrated.orders[0].lines[0].work, [3 * day, 4 * day]);
+  assert.equal(migrated.expansions[1].internal, true);
+  assert.equal(migrated.expansions[1].gain, 1);
+  assert.deepEqual(roundTrip(migrated), migrated);
 });

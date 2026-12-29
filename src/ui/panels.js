@@ -1,114 +1,95 @@
-import { calendar } from '../core/clock.js';
-import { components, day, scenario, vehicles } from '../data/scenario.js';
-import { phaseAt, sequenceSeconds, telemetry } from '../data/flight.js';
+import { monthKey } from '../core/clock.js';
 import { facilities } from '../data/facilities.js';
+import { phaseAt, sequenceSeconds, telemetry } from '../data/flight.js';
 import { graphicsPresets } from '../data/graphics.js';
-import { acceptanceReason, availableVehicles, fits } from '../systems/contracts.js';
+import { day, scenario } from '../data/scenario.js';
+import { components, vehicles } from '../data/vehicles.js';
+import { acceptanceReason, availableVehicles, contractDeposit, fits } from '../systems/contracts.js';
 import { cashWarning, finances, fixedCosts } from '../systems/economy.js';
-import { activeMission, flightCode, launchCost, launchReason } from '../systems/operations.js';
-import { cancellationReason, capacity, fleetCapacity, inventory, orderStatus, productionBottleneck, rocketQuote } from '../systems/production.js';
-import { complexes } from '../worlds/earth-layout.js';
-import { expansionQuote } from '../worlds/expansion.js';
+import { capacity } from '../systems/facilities.js';
+import { inventory } from '../systems/inventory.js';
+import { fleetCapacity, fleetOccupied, integrationOccupied } from '../systems/logistics.js';
+import { flightCode, launchCost, launchReason, missionPending, padAvailability, selectVehicles } from '../systems/missions.js';
+import { orderForecast, rocketQuote } from '../systems/orders.js';
+import { facilitiesPanel } from './facilities-panel.js';
+import { bar, button, capitalize, card, date, escape, hint, jump, numeric, section, stats, target, timeLeft, title, usd } from './panel-elements.js';
+import { orderName, productionPanel } from './production-panel.js';
 
 export const titles = {
   overview: 'Overview', contracts: 'Contracts', production: 'Production', inventory: 'Inventory',
   fleet: 'Fleet', facilities: 'Facilities', missions: 'Missions', finances: 'Finances', settings: 'Settings',
 };
-const cashFormat = new Intl.NumberFormat('en-US', { currency: 'USD', style: 'currency', maximumFractionDigits: 0 });
-const numeric = new Intl.NumberFormat('en-US');
-export const usd = value => cashFormat.format(value);
-const date = minutes => calendar(minutes).date;
-const escape = value => String(value).replace(/[&<>"']/g, symbol => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[symbol]));
-
-const stats = rows => `<dl class="stats">${rows.map(([key, value, tone = '']) =>
-  `<div><dt>${key}</dt><dd class="${tone}">${value}</dd></div>`).join('')}</dl>`;
-const title = text => `<header class="panel-heading"><h2>${text}</h2></header>`;
-const section = (name, content) => `<section class="facility-section"><h3>${name}</h3>${content}</section>`;
-const card = (name, content, subtitle = '') =>
-  `<article class="card"><h3>${name}</h3>${subtitle ? `<p>${subtitle}</p>` : ''}${content}</article>`;
-const button = (action, text, value = '', reason = '', tone = 'secondary') =>
-  `<button type="button" class="${tone}" data-action="${action}" data-value="${value}" ${reason ? 'disabled' : ''}>${text}</button>`;
-const hint = reason => reason ? `<p class="action-detail">${reason}</p>` : '';
-const bar = (label, key) =>
-  `<div class="metric-progress"><header><span>${label}</span><span data-live="${key}-text"></span></header>
-   <progress aria-label="${label}" data-live="${key}" max="1"></progress></div>`;
+const advanceLabel = `${scenario.advanceRate * 100}% advance`;
+const activeContracts = state => state.contracts.filter(item => ['accepted', 'assigned'].includes(item.status));
 
 const readyCount = state => state.fleet.filter(vehicle => vehicle.status === 'ready').length;
 
 function overview(state) {
-  const active = activeMission(state);
+  const contracts = activeContracts(state);
+  const next = contracts.filter(contract => contract.status === 'accepted').sort((a, b) => a.deadline - b.deadline)[0];
+  const pending = state.missions.filter(missionPending);
+  const orders = state.orders.filter(order => order.status !== 'cancelled');
+  const warning = cashWarning(state);
   return card('Gulf Range', stats([
-    ['Launch-ready rockets', readyCount(state)], ['Accepted contracts', state.contracts.filter(item => item.status === 'accepted').length],
-    ['Production orders', state.orders.length], ['Road shipments', state.transports.length],
-    ['Launch pad', active ? flightCode(active.id) : 'Available'],
-  ]) + (cashWarning(state) ? `<p class="warning">${cashWarning(state)}</p>` : '')) +
-  card('Operations', `<div class="actions">${button('open', 'View contracts', 'contracts')}
-    ${button('open', 'Order production', 'production')}${button('open', 'View missions', 'missions')}</div>`);
+    ['Available capital', usd(state.cash)], ['Monthly fixed costs', usd(fixedCosts(state).reduce((sum, [, cost]) => sum + cost, 0))],
+    ['Launch-ready rockets', readyCount(state)], ['Active contracts', contracts.length],
+    ['Production orders', orders.length], ['Road shipments', state.transports.length],
+    ['Launch pads available', padAvailability(state).filter(pad => !pad.mission && pad.readyAt <= state.minutes).length],
+  ]) + (warning ? `<p class="warning">${warning}</p>${jump('finances', '', 'View finances')}` : '')) +
+  section('Operations', (next ? card(escape(next.name), hint(launchReason(state, next)) +
+    jump('contracts', next.id, 'Open contract'), `Launch by ${date(next.deadline)}`) : '') +
+    pending.map(mission => card(flightCode(mission.id), jump('missions', mission.id, 'Open mission'),
+      mission.status === 'preparing' ? `Integration · ${timeLeft(state, mission.prepareUntil)}` : phaseAt(mission.elapsed).label)).join('') +
+    orders.slice(0, 3).map(order => card(orderName(order), jump('production', order.id, 'Open order'),
+      orderForecast(state, order).status)).join('') +
+    (!contracts.length ? jump('contracts', '', 'View contract offers') : '') +
+    (!orders.length ? jump('production', 'new', 'Create production order') : ''));
 }
 
-function contractsPanel(state, { selection }) {
-  const accepted = state.contracts.filter(item => item.status === 'accepted' || item.status === 'assigned');
+function contractLaunch(state, contract, { selection }) {
+  const ready = selectVehicles(state, contract);
+  const selected = ready.find(vehicle => vehicle.id === selection.get(contract.id)) ?? ready[0];
+  const reason = launchReason(state, contract, selected?.id);
+  const choose = ready.length > 1 ? `<label class="field">Launch vehicle<select id="vehicle-${contract.id}" data-contract-vehicle="${contract.id}">
+    ${ready.map(vehicle => `<option value="${vehicle.id}" ${vehicle === selected ? 'selected' : ''}>
+      #${vehicle.id} · ${vehicles[vehicle.type].name}</option>`).join('')}</select></label>` : '';
+  return choose + button('launch', `Start launch · ${usd(launchCost)}`, contract.id, reason, 'primary') + hint(reason);
+}
+
+function contractsPanel(state, options) {
+  const accepted = activeContracts(state);
   const offers = state.offers.map(offer => {
     const reason = acceptanceReason(state, offer);
     return card(escape(offer.name), stats([
       ['Payload', `${numeric.format(offer.massKg)} kg`], ['Orbit', escape(offer.orbit)],
-      ['Contract value', usd(offer.award), 'positive'], ['20% advance', usd(Math.round(offer.award * scenario.advanceRate))],
+      ['Contract value', usd(offer.award), 'positive'], [advanceLabel, usd(contractDeposit(offer.award))],
       ['Offer expires', date(offer.expires)], ['Time to launch', `${offer.window / day} days`],
     ]) + button('accept', 'Accept contract', offer.id, reason, 'primary') + hint(reason), escape(offer.client));
   }).join('');
-  return section('Available offers', offers) + section('Active contracts', accepted.map(contract => {
-    const ready = state.fleet.filter(vehicle => vehicle.status === 'ready' && fits(vehicles[vehicle.type], contract));
-    const selected = ready.find(vehicle => vehicle.id === selection.get(contract.id)) ?? ready[0];
-    const reason = launchReason(state, contract, selected?.id);
-    const choose = ready.length > 1 ? `<label class="field">Launch vehicle<select id="vehicle-${contract.id}" data-contract-vehicle="${contract.id}">
-      ${ready.map(vehicle => `<option value="${vehicle.id}" ${vehicle === selected ? 'selected' : ''}>
-        #${vehicle.id} · ${vehicles[vehicle.type].name}</option>`).join('')}</select></label>` : '';
-    return card(escape(contract.name), stats([
+  return section('Active contracts', accepted.map(contract => {
+    const order = state.orders.find(item => item.contractId === contract.id && item.status !== 'cancelled');
+    const mission = state.missions.find(item => item.contractId === contract.id);
+    const assigned = state.fleet.find(item => item.contractId === contract.id);
+    const type = availableVehicles(state).find(item => fits(item, contract));
+    const quote = type && rocketQuote(state, type.id);
+    return target('contracts', contract.id, card(escape(contract.name), stats([
+      ['Status', capitalize(mission?.status ?? contract.status)],
       ['Payload', `${numeric.format(contract.massKg)} kg`], ['Launch by', date(contract.deadline)],
-      ['Paid in advance', usd(contract.deposit)], ['Due on delivery', usd(contract.award - contract.deposit)],
-    ]) + (contract.status === 'assigned' ? hint('Launch in progress.') :
-      choose + button('launch', `Start launch · ${usd(launchCost)}`, contract.id, reason, 'primary') + hint(reason)), escape(contract.client));
-  }).join('') || '<p>No active contracts.</p>');
-}
-
-function productionPanel(state) {
-  const rocketCards = availableVehicles(state).map(vehicle => {
-    const quote = rocketQuote(state, vehicle.id);
-    const bottleneck = productionBottleneck(state, vehicle);
-    return card(vehicle.name, stats([
-      ['Components from stock', quote.lines.reduce((sum, line) => sum + line.stock, 0)],
-      ['Final assembly', `${vehicle.assembly.days} days`],
-      ['Nominal bottleneck', facilities[bottleneck.facility].name],
-    ]) + button('rocket', `Order rocket · ${usd(quote.cost)}`, vehicle.id, quote.reason, 'primary') + hint(quote.reason || `About ${Math.round(bottleneck.days)} days per rocket at steady production, before deliveries.`));
-  }).join('');
-  const running = Object.fromEntries([...new Set(Object.values(components).map(component => component.facility))].map(id => [id, 0]));
-  for (const order of state.orders) for (const line of order.lines) running[components[line.type].facility] += line.ends.length;
-  const orderCards = state.orders.map(order => {
-    const name = order.kind === 'rocket' ? vehicles[order.type].name : components[order.type].name;
-    const cancellable = !cancellationReason(order);
-    const lines = order.lines.map(line => {
-      const covered = order.kind === 'rocket' ? line.delivered : line.done;
-      return [components[line.type].name, `${covered}/${line.total}`];
-    });
-    return card(`#${order.id} · ${name}`, (lines.length && order.status !== 'assembling' ? stats(lines) : '') +
-      bar(order.endsAt !== undefined ? 'Assembly progress' : order.kind === 'rocket' ? 'Kit preparation' : 'Fabrication progress', `order-${order.id}`) +
-      (cancellable ? `<div class="actions">${button('cancel-order', 'Cancel order', order.id)}</div>` : ''), orderStatus(state, order));
-  }).join('');
-  const assemblers = [...new Set(Object.values(vehicles).map(vehicle => vehicle.assembly.facility))];
-  const bayRows = Object.entries(running).map(([id, n]) => [facilities[id].name, `${n}/${capacity(state, id)} bays`]);
-  for (const id of assemblers) {
-    bayRows.push([facilities[id].name, `${state.orders.filter(order => order.endsAt !== undefined &&
-      vehicles[order.type].assembly.facility === id).length}/${capacity(state, id)} bays`]);
-  }
-  return rocketCards + card('Component order', `<div class="order-form">
-    <label class="field">Component<select id="component-type">${Object.entries(components).map(([id, part]) =>
-    `<option value="${id}">${part.name}</option>`).join('')}</select></label>
-    <label class="field">Units<input id="component-quantity" type="number" min="1" max="${scenario.maxComponentQuantity}" value="1"></label>
-    <button id="order-component" class="primary" data-action="component" type="button">Order components</button></div>
-    <p id="component-quote" class="action-detail"></p>`) + card('Production bays', stats(bayRows)) +
-    section('Order queue', orderCards || '<p>No queued orders.</p>');
+      ['Contract value', usd(contract.award)], ['Due on delivery', usd(contract.award - contract.deposit)],
+      ['Compatible rockets ready', selectVehicles(state, contract).length],
+    ]) + (contract.status === 'accepted' ? contractLaunch(state, contract, options) : '') +
+    `<div class="actions">${order ? jump('production', order.id, `Order #${order.id}`) : ''}
+      ${assigned ? jump('fleet', assigned.id, `Rocket #${assigned.id}`) : ''}
+      ${mission ? jump('missions', mission.id, flightCode(mission.id)) : ''}</div>` +
+    (contract.status === 'accepted' && !order && !assigned && quote ?
+      `<div class="actions">${button('contract-rocket', 'Order and reserve rocket', `${type.id}:${contract.id}`, quote.reason)}
+      ${button('rocket', 'Order without reservation', type.id, quote.reason)}</div>${hint(quote.reason || usd(quote.cost))}` : ''),
+    escape(contract.client)));
+  }).join('') || '<p>No active contracts.</p>') + section('Available offers', offers) +
+    (state.contracts.some(contract => ['delivered', 'expired'].includes(contract.status)) ?
+      section('Past contracts', state.contracts.filter(contract => ['delivered', 'expired'].includes(contract.status))
+        .slice().reverse().map(contract => target('contracts', contract.id, card(escape(contract.name),
+          stats([['Status', capitalize(contract.status)], ['Contract value', usd(contract.award)]]), escape(contract.client)))).join('')) : '');
 }
 
 function inventoryPanel(state) {
@@ -117,54 +98,62 @@ function inventoryPanel(state) {
     ['Occupied', `${storage.used} / ${storage.limit} units`], ['Booked for production', `${storage.booked} units`],
     ['Free', `${storage.limit - storage.used - storage.booked} units`],
   ])) + Object.entries(components).map(([id, part]) => card(part.name, stats([
-    ['Available', storage.available[id] ?? 0], ['Reserved or in production', storage.reserved[id] ?? 0],
+    ['Available', storage.available[id] ?? 0], ['Reserved or in transit', storage.reserved[id] ?? 0],
     ['Space per component', `${part.units} units`],
   ]))).join('') + section('Road shipments', state.transports.map(move => {
     const vehicle = state.fleet.find(item => item.id === move.vehicleId);
     const name = vehicle ? vehicles[vehicle.type].name :
       move.items.map(item => `${item.count} × ${components[item.type].name}`).join(', ');
-    return card(name, bar('Delivery', `cargo-${move.id}`), `${facilities[move.from].name} → ${facilities[move.to].name}`);
+    return target('inventory', move.id, card(name, bar('Delivery', `cargo-${move.id}`), `${facilities[move.from].name} → ${facilities[move.to].name}`));
   }).join('') || '<p>No cargo in transit.</p>');
 }
 
 function fleetPanel(state) {
-  const names = { assembled: 'Waiting at assembly', transport: 'En route to integration', ready: 'Flight-ready at integration', assigned: 'Assigned to launch' };
+  const names = { assembled: 'Waiting at assembly', transport: 'En route to integration', ready: 'Available at integration', assigned: 'Assigned to mission' };
   return card('Rocket capacity', stats([
-    ['Storage and assembly bookings', `${state.fleet.filter(item => item.status !== 'assigned').length +
-      state.orders.filter(order => order.endsAt !== undefined).length} / ${fleetCapacity(state)}`],
-    ['Integration bays booked', `${state.fleet.filter(item => ['ready', 'transport'].includes(item.status)).length} / ${capacity(state, 'hif')}`],
-  ])) + state.fleet.map(vehicle => card(`#${vehicle.id} · ${vehicles[vehicle.type].name}`, stats([
-    ['Payload capacity', `${numeric.format(vehicles[vehicle.type].maxPayloadKg)} kg`],
-  ]), names[vehicle.status])).join('') + (!state.fleet.length ? '<p>No assembled vehicles.</p>' : '') +
-  `<div class="actions">${button('open', 'Open production', 'production')}</div>`;
-}
-
-function facilitiesPanel(state, options) {
-  return Object.entries(complexes).map(([id, complex]) => section(complex.name, Object.entries(facilities)
-    .filter(([, facility]) => facility.complex === id).map(([id, facility]) => {
-      const quote = expansionQuote(state, id);
-      return `<article class="card facility-card" data-facility-card="${id}" ${options.highlighted === id ? 'data-highlight' : ''}>
-        <div><span class="eyebrow">${facility.code}</span><h3>${facility.name}</h3><p>${quote.capacity} ${facility.unit}</p></div>
-        ${button('focus-site', 'View', id, options.canRenderWorld ? '' : '3D is unavailable.')}
-        ${quote.name ? `<div class="expansion-offer"><div><strong>${quote.name}</strong>
-          <small>${quote.reason || `+${quote.gain} ${facility.unit}`}</small></div>
-          ${button('expand', `Build · ${usd(quote.cost)}`, id, quote.reason)}</div>` : ''}
-      </article>`;
-    }).join(''))).join('');
+    ['Storage and assembly bookings', `${fleetOccupied(state)} / ${fleetCapacity(state)}`],
+    ['Integration bays booked', `${integrationOccupied(state)} / ${capacity(state, 'hif')}`],
+  ])) + state.fleet.map(vehicle => {
+    const mission = state.missions.find(item => item.vehicleId === vehicle.id && missionPending(item));
+    const choices = activeContracts(state).filter(item => item.status === 'accepted' && fits(vehicles[vehicle.type], item) &&
+      !state.fleet.some(other => other !== vehicle && other.contractId === item.id));
+    const assign = vehicle.status !== 'assigned' && (choices.length || vehicle.contractId) ?
+      `<label class="field">Mission reservation<select id="reserve-${vehicle.id}" data-reserve="${vehicle.id}">
+        <option value="">Unreserved</option>${choices.map(contract =>
+          `<option value="${contract.id}" ${vehicle.contractId === contract.id ? 'selected' : ''}>${escape(contract.name)} · #${contract.id}</option>`).join('')}
+      </select></label>` : '';
+    return target('fleet', vehicle.id, card(`#${vehicle.id} · ${vehicles[vehicle.type].name}`, stats([
+      ['Payload capacity', `${numeric.format(vehicles[vehicle.type].maxPayloadKg)} kg`],
+    ]) + assign + `<div class="actions">${mission ? jump('missions', mission.id, flightCode(mission.id)) : ''}
+      ${vehicle.contractId ? jump('contracts', vehicle.contractId, 'Reserved contract') : ''}</div>`, vehicle.status === 'ready' && vehicle.contractId ? 'Reserved at integration' : names[vehicle.status]));
+  }).join('') + state.orders.filter(order => order.kind === 'rocket' && order.status !== 'cancelled').map(order =>
+    card(`Order #${order.id} · ${orderName(order)}`, jump('production', order.id, 'View production'), orderForecast(state, order).status)).join('');
 }
 
 function missionsPanel(state, options) {
-  const active = activeMission(state);
+  const pending = state.missions.filter(missionPending);
+  const queue = state.contracts.filter(contract => contract.status === 'accepted');
   const completed = state.missions.filter(mission => mission.status === 'complete').reverse();
-  return section('Active launch', active ? card(flightCode(active.id), bar('Launch sequence', 'mission') +
-    '<p data-live="mission-phase"></p>' + button('follow', options.following ? 'Stop tracking' : 'Track mission',
-      '', options.canRenderWorld ? '' : '3D is unavailable.'), escape(vehicles[active.type].name)) : '<p>No mission in progress.</p>') +
+  return section('Active missions', pending.map(mission => {
+    const contract = state.contracts.find(item => item.id === mission.contractId);
+    return target('missions', mission.id, card(flightCode(mission.id), stats([
+      ['Rocket', jump('fleet', mission.vehicleId, `#${mission.vehicleId} · ${vehicles[mission.type].name}`)],
+      ['Contract', jump('contracts', contract.id, escape(contract.name))],
+    ]) + (mission.status === 'preparing' ?
+      hint(`Integration in progress · visual sequence starts in ${Math.ceil((mission.prepareUntil - state.minutes) / day)} game days.`) :
+      bar('Launch sequence', `mission-${mission.id}`) + `<p data-live="mission-${mission.id}-phase"></p>` +
+      button('follow', options.following === mission.id ? 'Stop tracking' : 'Track mission', mission.id, options.canRenderWorld ? '' : '3D is unavailable.')),
+    mission.status === 'preparing' ? 'Preparing' : 'Launch sequence'));
+  }).join('') || '<p>No mission in progress.</p>') +
+    section('Schedule launch', queue.map(contract => target('missions', `contract-${contract.id}`, card(escape(contract.name),
+      contractLaunch(state, contract, options) + `<div class="actions">${jump('contracts', contract.id, 'Open contract')}</div>`))).join('') ||
+      jump('contracts', '', 'View contracts')) +
     section('Mission history', completed.map(mission => {
       const contract = state.contracts.find(item => item.id === mission.contractId);
-      return card(`${flightCode(mission.id)} · ${escape(contract.name)}`, stats([
-        ['Completed', date(mission.completedAt)], ['Result', 'Payload delivered'],
-        ['Payment on delivery', usd(contract.award - contract.deposit), 'positive'],
-      ]), escape(contract.client));
+      return target('missions', mission.id, card(`${flightCode(mission.id)} · ${escape(contract.name)}`, stats([
+        ['Completed', date(mission.completedAt)], ['Rocket', `#${mission.vehicleId} · ${vehicles[mission.type].name}`],
+        ['Result', 'Payload delivered'], ['Payment on delivery', usd(contract.award - contract.deposit), 'positive'],
+      ]) + jump('contracts', contract.id, 'View contract'), escape(contract.client)));
     }).join('') || '<p>No completed missions.</p>');
 }
 
@@ -173,9 +162,24 @@ function financesPanel(state) {
   const month = entry => stats([
     ['Income', usd(entry.income), 'positive'], ['Expenses', usd(entry.expenses)], ['Net', usd(entry.income - entry.expenses)],
   ]);
+  const categories = { Contracts: 0, Production: 0, Launches: 0, Investments: 0, 'Fixed costs': 0 };
+  const names = Object.values(facilities).map(facility => facility.name + ' ·');
+  for (const entry of state.ledger) {
+    if (monthKey(entry.minutes) !== current.date) continue;
+    if (entry.label.startsWith('Contract ')) categories.Contracts += entry.amount;
+    else if (entry.label.startsWith('Order #')) categories.Production += entry.amount;
+    else if (entry.label.startsWith('II-')) categories.Launches += entry.amount;
+    else if (entry.label === 'Personnel' || entry.label === 'Maintenance') categories['Fixed costs'] += entry.amount;
+    else if (names.some(name => entry.label.startsWith(name))) categories.Investments += entry.amount;
+  }
+  const expansionCosts = state.expansions.reduce((sum, site) => sum + site.monthly, 0);
   return card(`Current month · ${current.date}`, month(current) +
+    stats(Object.entries(categories).filter(([, amount]) => amount).map(([label, amount]) => [label, usd(amount)])) +
     (cashWarning(state) ? `<p class="warning">${cashWarning(state)}</p>` : '')) +
-    card('Next monthly bill', stats(fixedCosts(state).map(([label, amount]) => [label, usd(amount)]))) +
+    card('Next monthly bill', stats([
+      ...fixedCosts(state).map(([label, amount]) => [label, usd(amount)]),
+      ['Included expansion costs', usd(expansionCosts)],
+    ])) +
     `<details class="history" id="month-history"><summary>Past months</summary>${past.map(entry => card(entry.date, month(entry))).join('') ||
       '<p>No past months with transactions.</p>'}</details>` +
     section('Transactions', state.ledger.length ? `<details class="history" id="ledger-history" open><summary>${state.ledger.length} transactions</summary>` +

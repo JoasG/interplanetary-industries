@@ -1,7 +1,7 @@
-import * as THREE from 'three';
-import { components } from '../data/scenario.js';
-import { roadCurves } from '../worlds/earth-layout.js';
+import { components } from '../data/vehicles.js';
 import { box, cylinder } from './model-tools.js';
+import { roadCurves } from '../worlds/earth-layout.js';
+import * as THREE from 'three';
 
 const docks = {
   engine: 'dock-engine', structures: 'dock-structures', assembly: 'dock-assembly-front', hif: 'dock-hif',

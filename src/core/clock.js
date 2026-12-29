@@ -6,16 +6,17 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
 });
-const start = Date.parse(scenario.calendarStart);
+const epoch = Date.parse(scenario.calendarStart);
+export const dateAt = minutes => new Date(epoch + Math.floor(minutes) * 60_000);
+export const monthKey = minutes => dateAt(minutes).toISOString().slice(0, 7);
+export const yearAt = minutes => dateAt(minutes).getUTCFullYear();
 
-export function calendar(minutes) {
-  const date = new Date(start + Math.floor(minutes) * 60_000);
-  return { date: dateFormat.format(date), time: timeFormat.format(date) };
+export function nextMonth(minutes) {
+  const date = dateAt(minutes);
+  return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - epoch) / 60_000;
 }
 
-export function duration(minutes) {
-  const rounded = Math.max(0, Math.ceil(minutes));
-  const hours = Math.floor(rounded / 60);
-  const remaining = rounded % 60;
-  return hours ? `${hours}h ${String(remaining).padStart(2, '0')}m` : `${remaining}m`;
+export function calendar(minutes) {
+  const date = dateAt(minutes);
+  return { date: dateFormat.format(date), time: timeFormat.format(date) };
 }

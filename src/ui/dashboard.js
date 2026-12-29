@@ -1,10 +1,13 @@
 import { calendar } from '../core/clock.js';
-import { components, day, falcon, scenario, vehicles } from '../data/scenario.js';
-import { phaseAt, sequenceSeconds } from '../data/flight.js';
 import { facilities } from '../data/facilities.js';
-import { activeMission } from '../systems/operations.js';
+import { phaseAt, sequenceSeconds } from '../data/flight.js';
+import { scenario } from '../data/scenario.js';
+import { components, falcon, vehicles } from '../data/vehicles.js';
+import { activeMission, padAvailability } from '../systems/missions.js';
+import { componentQuote, orderProgress } from '../systems/orders.js';
+import { usd } from './panel-elements.js';
+import { renderPanel, renderTelemetry, titles } from './panels.js';
 import { complexes, region } from '../worlds/earth-layout.js';
-import { renderPanel, renderTelemetry, titles, usd } from './panels.js';
 
 const paths = {
   expand: '<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12 0h4v-4"/><circle cx="12" cy="12" r="2"/>',
@@ -29,6 +32,7 @@ export function createDashboard(actions, settings) {
   const followButton = document.querySelector('.view-tools [data-action="follow"]');
   for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
   let tab = 'overview', location = 'region', cinematic = false, panelHidden = false, highlighted = '', state;
+  let facilityComplex = '', productionView = 'active';
   let markup, live = new Map(), toastTimer, following = false, canRenderWorld = true, busy = false;
   let component = Object.keys(components)[0], quantity = '1';
   const selection = new Map();
@@ -47,7 +51,7 @@ export function createDashboard(actions, settings) {
 
   function updateViewLabel() {
     const site = location === 'region' ? region : complexes[location];
-    write(get('site-title'), following ? (vehicles[activeMission(state)?.type] ?? falcon).name : site.name);
+    write(get('site-title'), following ? (vehicles[state.missions.find(mission => mission.id === following)?.type] ?? falcon).name : site.name);
     write(get('site-description'), following ? 'Mission tracking · Orbit and zoom' : site.description);
     write(get('view-mode'), following ? 'MISSION TRACKING' : 'SITE VIEW');
   }
@@ -69,7 +73,9 @@ export function createDashboard(actions, settings) {
   }
 
   function selectTab(next, facility = '') {
-    if (tab !== next) panel.scrollTop = 0;
+    if (tab !== next || facility !== highlighted) panel.scrollTop = 0;
+    if (next === 'facilities' && !facility) facilityComplex = '';
+    if (next === 'production' && tab !== next) productionView = 'active';
     tab = next;
     highlighted = facility;
     for (const button of tabs) {
@@ -83,18 +89,17 @@ export function createDashboard(actions, settings) {
   function quoteComponent() {
     const form = get('order-component');
     if (!form) return;
-    const valid = Number.isInteger(Number(quantity)) && Number(quantity) >= 1 && Number(quantity) <= scenario.maxComponentQuantity;
-    const cost = Number(quantity) * components[component].cost;
-    form.disabled = !valid || cost > state.cash;
-    write(form, valid ? `Order components · ${usd(cost)}` : 'Order components');
-    write(get('component-quote'), !valid ? `Enter 1–${scenario.maxComponentQuantity} components.` :
-      cost > state.cash ? 'Insufficient capital.' : `${components[component].days} days per component in a production bay.`);
+    const { cost, days, reason } = componentQuote(state, component, Number(quantity));
+    form.disabled = Boolean(reason);
+    write(form, cost === undefined ? 'Order components' : 'Order components · ' + usd(cost));
+    const invalidQuantity = 'Enter 1–' + scenario.maxComponentQuantity + ' components.';
+    write(get('component-quote'), cost === undefined ? invalidQuantity : reason || days + ' base bay-days per component.');
   }
 
   function showPanel() {
     if (panelHidden || (tab === 'settings' && panel.dataset.activeTab === tab)) return;
     panel.dataset.activeTab = tab;
-    const next = renderPanel(tab, state, { highlighted, following, canRenderWorld, settings, selection });
+    const next = renderPanel(tab, state, { highlighted, facilityComplex, productionView, following, canRenderWorld, settings, selection });
     if (next === markup) return;
     markup = next;
     const focused = document.activeElement;
@@ -134,43 +139,59 @@ export function createDashboard(actions, settings) {
       speed.disabled = following && Number(speed.dataset.speed) > 1;
     }
     followButton.disabled = !canRenderWorld || (!following && !mission);
-    const status = location === 'coast' ? (mission ? 'Launch in progress' : 'Pad available')
+    const pads = location === 'coast' ? padAvailability(state) : [];
+    const padStatus = pads.some(pad => pad.mission) ? 'Mission in progress' :
+      pads.some(pad => pad.readyAt <= state.minutes) ? 'Pad available' : 'Pad turnaround';
+    const status = location === 'coast' ? padStatus
       : location === 'works' ? (state.orders.length ? 'Production scheduled' : 'Production available')
         : location === 'range' ? 'Range operational' : '3 complexes operational';
     get('view-status').classList.toggle('busy', Boolean(mission && location === 'coast'));
     write(get('pad-status'), status);
 
     if (tab === 'production' && !panelHidden) for (const order of state.orders) {
-      let fraction;
-      if (order.endsAt !== undefined) {
-        const length = vehicles[order.type].assembly.days * day;
-        fraction = Math.max(0, 1 - (order.endsAt - state.minutes) / length);
-      } else {
-        const rocket = order.kind === 'rocket';
-        const total = order.lines.reduce((sum, line) => sum + line.total, 0);
-        const done = order.lines.reduce((sum, line) => sum + (rocket ? line.delivered : line.done), 0);
-        const working = order.lines.reduce((sum, line) => sum + line.ends.reduce((progress, end) =>
-          progress + Math.max(0, 1 - (end - state.minutes) / (components[line.type].days * day)), 0), 0);
-        const moving = state.transports.filter(move => move.orderId === order.id).reduce((sum, move) =>
-          sum + move.items.reduce((quantity, item) => quantity + item.count, 0), 0);
-        fraction = total ? Math.min(1, (done + working + moving) / total) : 0;
-      }
+      const fraction = orderProgress(state, order);
       progress(`order-${order.id}`, fraction, `${Math.floor(fraction * 100)}%`);
     }
     if (tab === 'inventory' && !panelHidden) for (const move of state.transports) {
       progress(`cargo-${move.id}`, move.elapsed / move.duration, `${Math.ceil(move.duration - move.elapsed)}s`);
     }
-    hud.hidden = !following || !mission;
-    if (mission) {
-      if (!hud.hidden) hud.innerHTML = renderTelemetry(mission);
-      progress('mission', mission.elapsed / sequenceSeconds, `${Math.ceil(sequenceSeconds - mission.elapsed)}s`);
-      write(live.get('mission-phase'), phaseAt(mission.elapsed).label);
+    const followed = state.missions.find(item => item.id === following && item.status === 'active');
+    hud.hidden = !followed;
+    if (followed) hud.innerHTML = renderTelemetry(followed);
+    for (const active of state.missions.filter(item => item.status === 'active')) {
+      const key = `mission-${active.id}`;
+      progress(key, active.elapsed / sequenceSeconds, `${Math.ceil(sequenceSeconds - active.elapsed)}s`);
+      const phase = phaseAt(active.elapsed);
+      write(live.get(key + '-phase'), phase.id === 'countdown' ?
+        `T−${Math.ceil(phase.end - active.elapsed)} · ${phase.label}` : phase.label);
     }
   }
 
-  function flash(message, error = false) {
+  function jumpTo(next, id = '') {
+    selectTab(next, id);
+    if (next === 'production') {
+      productionView = id === 'new' ? 'new' : 'active';
+      render(state);
+    }
+    const item = get(`${next}-item-${id}`);
+    if (item) {
+      item.scrollIntoView({ block: 'nearest' });
+      item.focus({ preventScroll: true });
+    }
+  }
+
+  function flash(message, error = false, target) {
     clearTimeout(toastTimer);
     notice.textContent = message;
+    if (target) {
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'secondary';
+      link.textContent = 'Open';
+      link.dataset.action = 'jump';
+      link.dataset.value = target;
+      notice.append(' ', link);
+    }
     notice.hidden = false;
     notice.classList.toggle('error', error);
     toastTimer = setTimeout(() => { notice.hidden = true; }, 4800);
@@ -186,6 +207,15 @@ export function createDashboard(actions, settings) {
     event.preventDefault();
     if (action === 'home') { selectTab('overview'); moveCamera('region'); return; }
     if (action === 'open') { selectTab(value); return; }
+    if (action === 'jump') { jumpTo(...value.split(':')); return; }
+    if (action === 'facility-complex') {
+      highlighted = '';
+      facilityComplex = value;
+      panel.scrollTop = 0;
+      render(state);
+      return;
+    }
+    if (action === 'production-view') { productionView = value; panel.scrollTop = 0; render(state); return; }
     if (action === 'overview') { moveCamera('region'); return; }
     if (action === 'map-focus') { moveCamera(value); return; }
     if (action === 'panel') {
@@ -196,7 +226,11 @@ export function createDashboard(actions, settings) {
       return;
     }
     if (action === 'cinematic') { toggleCinematic(); return; }
-    if (action === 'follow') { actions.follow(!following); return; }
+    if (action === 'follow') {
+      const id = Number(value) || activeMission(state)?.id;
+      actions.follow(following && (!value || id === following) ? false : id);
+      return;
+    }
     if (action === 'focus-site') { selectTab('facilities', value); moveCamera(value); return; }
     if (action === 'confirm-reset') {
       const dialog = get('reset-dialog');
@@ -208,7 +242,7 @@ export function createDashboard(actions, settings) {
     busy = true;
     try {
       if (action === 'component') await actions.component(component, Number(quantity));
-      else if (action === 'launch') await actions.launch(value, selection.get(Number(value)));
+      else if (action === 'launch') await actions.launch(value, Number(get('vehicle-' + value)?.value) || undefined);
       else await actions[action]?.(value);
     } catch (error) {
       flash(error.message, true);
@@ -229,6 +263,15 @@ export function createDashboard(actions, settings) {
   });
   panel.addEventListener('input', event => {
     const { id, value, checked, dataset } = event.target;
+    if (dataset.priority || dataset.reserve) {
+      try {
+        if (dataset.priority) actions.priority(Number(dataset.priority), value);
+        else actions.reserve(Number(dataset.reserve), Number(value) || undefined);
+      } catch (error) {
+        flash(error.message, true);
+        render(state);
+      }
+    }
     if (dataset.contractVehicle) selection.set(Number(dataset.contractVehicle), Number(value));
     if (id === 'component-type') { component = value; quoteComponent(); }
     if (id === 'component-quantity') { quantity = value; quoteComponent(); }
@@ -237,7 +280,7 @@ export function createDashboard(actions, settings) {
     if (id === 'muted' || id === 'autoTrack') actions.preference(id, checked);
   });
   document.addEventListener('keydown', event => {
-    if (event.repeat || get('reset-dialog').open) return;
+    if (event.repeat || event.defaultPrevented || document.querySelector('dialog[open]')) return;
     const editing = event.target.closest?.('input, select, textarea');
     if ((cinematic && event.code === 'Escape') || (['KeyC', 'KeyH'].includes(event.code) && canRenderWorld &&
       !event.ctrlKey && !event.metaKey && !event.altKey && !editing)) {
@@ -260,7 +303,7 @@ export function createDashboard(actions, settings) {
 
   selectTab('overview');
   return {
-    render, flash, selectTab, moveCamera,
+    render, flash, selectTab, jumpTo, moveCamera,
     resetSelection() { selection.clear(); },
     setMap(points) {
       map.hidden = !points;
@@ -274,7 +317,7 @@ export function createDashboard(actions, settings) {
     },
     setFollow(value) {
       following = value;
-      followButton.setAttribute('aria-pressed', value);
+      followButton.setAttribute('aria-pressed', Boolean(value));
       updateViewLabel();
     },
     setNoWorld() {

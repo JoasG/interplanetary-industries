@@ -1,20 +1,11 @@
+import { monthKey } from '../core/clock.js';
 import { scenario } from '../data/scenario.js';
-
-const epoch = Date.parse(scenario.calendarStart);
-export const dateAt = minutes => new Date(epoch + Math.floor(minutes) * 60_000);
-export const monthKey = minutes => dateAt(minutes).toISOString().slice(0, 7);
-export const yearAt = minutes => dateAt(minutes).getUTCFullYear();
-
-export function nextMonth(minutes) {
-  const date = dateAt(minutes);
-  return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - epoch) / 60_000;
-}
+import { developerEnabled } from './developer-options.js';
 
 export function fixedCosts(state) {
-  return [
-    ['Personnel', scenario.payroll + state.expansions.length * scenario.expansionPayroll],
-    ['Maintenance', scenario.maintenance + state.expansions.length * scenario.expansionMaintenance],
-  ];
+  const extra = state.expansions.reduce((sum, site) => sum + site.monthly, 0);
+  const personnel = Math.round(extra * scenario.expansionPayroll / (scenario.expansionPayroll + scenario.expansionMaintenance));
+  return [['Personnel', scenario.payroll + personnel], ['Maintenance', scenario.maintenance + extra - personnel]];
 }
 
 export function post(state, label, amount) {
@@ -39,7 +30,10 @@ export function finances(state) {
   return [...months.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
+export const canAfford = (state, cost) => developerEnabled(state, 'unlimitedFunds') || state.cash >= cost;
+
 export function cashWarning(state) {
+  if (developerEnabled(state, 'unlimitedFunds')) return '';
   if (state.cash < 0) return 'Cash is negative. Settle a launch contract to recover.';
   if (state.cash < fixedCosts(state).reduce((sum, [, amount]) => sum + amount, 0)) {
     return 'Cash is below the next monthly personnel and maintenance bill.';

@@ -1,15 +1,18 @@
+import { shoreline } from '../worlds/earth-surface.js';
 import * as THREE from 'three';
-import { shoreline } from '../worlds/earth-terrain.js';
 
 export const haze = 0xb7cad0;
 export const sunDirection = new THREE.Vector3(-.48, .77, .39).normalize();
 
 const worldVertex = `
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
   varying vec3 vWorld;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
+    #include <logdepthbuf_vertex>
   }
 `;
 
@@ -35,11 +38,12 @@ export function makeAtmosphere(scene, ground = scene) {
     horizon: { value: new THREE.Color(haze) },
     sun: { value: sunDirection },
     space: { value: 0 },
+    orbitOpacity: { value: 1 },
     mistDensity: { value: .00017 },
   };
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 36, 20), new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, space: { value: 0 } },
     side: THREE.BackSide,
     depthWrite: false,
     depthTest: false,
@@ -56,7 +60,7 @@ export function makeAtmosphere(scene, ground = scene) {
     fragmentShader: `
       varying vec3 rayDirection;
       uniform vec3 horizon, sun;
-      uniform float space;
+      uniform float space, orbitOpacity;
       ${noise}
       void main() {
         vec3 ray = normalize(rayDirection);
@@ -95,7 +99,7 @@ export function makeAtmosphere(scene, ground = scene) {
           vec3 orbit = mix(stars, planet, limb) + rim * vec3(.08, .27, .61);
           color = mix(color, orbit, space);
         }
-        gl_FragColor = vec4(color, 1.);
+        gl_FragColor = vec4(color, orbitOpacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -106,10 +110,18 @@ export function makeAtmosphere(scene, ground = scene) {
   scene.background = new THREE.Color(haze);
   scene.add(sky);
 
+  const orbit = new THREE.Mesh(sky.geometry, sky.material.clone());
+  orbit.material.uniforms.space.value = 1;
+  orbit.material.transparent = true;
+  orbit.frustumCulled = false;
+  orbit.layers.set(2);
+  scene.add(orbit);
+
   const water = new THREE.Mesh(new THREE.CircleGeometry(11000, 52), new THREE.ShaderMaterial({
     uniforms,
     vertexShader: worldVertex,
     fragmentShader: `
+      #include <logdepthbuf_pars_fragment>
       varying vec3 vWorld;
       uniform vec3 horizon;
       uniform float mistDensity;
@@ -121,6 +133,7 @@ export function makeAtmosphere(scene, ground = scene) {
         return 2800.;
       }
       void main() {
+        #include <logdepthbuf_fragment>
         vec2 p = vWorld.xz;
         float depth = p.x - coast(p);
         vec3 deep = vec3(.019, .123, .177);
@@ -137,5 +150,12 @@ export function makeAtmosphere(scene, ground = scene) {
   }));
   water.rotation.x = -Math.PI / 2;
   ground.add(water);
-  return uniforms;
+  return {
+    ...uniforms,
+    blendOrbit(fraction) {
+      // The ground pass keeps the daytime sky. The orbit overlay fades both together.
+      sky.material.uniforms.space.value = fraction === 1 ? 1 : 0;
+      orbit.material.uniforms.orbitOpacity.value = fraction;
+    },
+  };
 }

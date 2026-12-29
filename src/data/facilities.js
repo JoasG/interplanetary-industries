@@ -11,7 +11,7 @@ export const facilities = {
   admin: { name: 'Administration', code: 'ADM-01', kind: 'office', complex: 'works', width: 25, depth: 15, height: 5.2,
     capacity: 1, unit: 'office wings', upgrade: { name: 'Office annex', width: 19, depth: 15, dx: -1, cost: 1_500_000, gain: 1 } },
   pad1: { name: 'Launch Pad 1', code: 'LC-01', kind: 'pad', complex: 'coast', width: 65, depth: 65, height: 35,
-    capacity: 1, unit: 'launch positions' },
+    capacity: 1, unit: 'launch positions', upgrade: { name: 'Launch Pad 2', width: 65, depth: 65 } },
   hif: { name: 'Horizontal Integration Facility', code: 'HIF-01', kind: 'hall', complex: 'coast', width: 70, depth: 30, height: 12,
     capacity: 1, unit: 'integration bays', upgrade: { name: 'Integration annex', width: 70, depth: 24, dz: -1, cost: 8_000_000, gain: 1 } },
   launch_tanks: { name: 'Propellant Tank Farm', code: 'GSE-01', kind: 'tanks', complex: 'coast', width: 45, depth: 35, height: 9,

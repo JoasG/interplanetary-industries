@@ -48,6 +48,10 @@ export const launchRail = {
   deckY: earthLayout.pad1.y + 2.45,
 };
 
+export function railForPad(site) {
+  return site ? { from: [2135, 804], to: [site.x, site.z], deckY: site.y + 2.45 } : launchRail;
+}
+
 const nodeId = ([x, z]) => `road:${x}:${z}`;
 export function roadEdge(id, points, width = 6, primary = false) {
   return { id, from: nodeId(points[0]), to: nodeId(points.at(-1)), width, primary, points };

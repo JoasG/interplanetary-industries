@@ -1,6 +1,6 @@
-import { falcon } from '../data/scenario.js';
+import { createGame } from '../core/game-state.js';
 import { cues, sequenceSeconds } from '../data/flight.js';
-import { createGame } from '../systems/operations.js';
+import { falcon } from '../data/vehicles.js';
 
 const contracts = {
   'coastal-imaging': ['Meridian Earth Systems', 'Earth observation satellite', 1280, 61_000_000],

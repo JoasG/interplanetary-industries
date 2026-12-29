@@ -1,22 +1,34 @@
+import { createGame } from './core/game-state.js';
+import { advance, setSpeed, settle } from './core/simulation.js';
 import { defaultGraphicsPreset, graphicsPresets } from './data/graphics.js';
 import { scenario } from './data/scenario.js';
-import { activeMission, advance, acceptContract, createGame, expandFacility, flightCode, launch, setSpeed, settle } from './systems/operations.js';
-import { cancelOrder, orderComponent, orderRocket } from './systems/production.js';
-import { cashWarning } from './systems/economy.js';
-import { localSaves, saveFiles } from './saves/local.js';
-import { createDashboard } from './ui/dashboard.js';
 import { createEarthView } from './rendering/earth-view.js';
 import { flightAudio } from './rendering/flight-audio.js';
+import { localSaves, saveFiles, testSaveKey } from './saves/local.js';
+import { acceptContract } from './systems/contracts.js';
+import { developerOptions, developerSettings, setDeveloperOptions } from './systems/developer-options.js';
+import { completeTestWork } from './systems/developer-production.js';
+import { createTestWorld, generateTestOffers, maximizeTestFacilities, resetTestMission, setTestCapital } from './systems/developer-tools.js';
+import { cashWarning } from './systems/economy.js';
+import { expandFacility, improveFacility } from './systems/facilities.js';
+import { flightCode, launch, reserveVehicle } from './systems/missions.js';
+import { cancelOrder, orderComponent, orderRocket, setOrderPriority } from './systems/orders.js';
+import { createDashboard } from './ui/dashboard.js';
+import { createDeveloperPanel } from './ui/developer-panel.js';
 
 const storage = {
   getItem: key => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
   removeItem: key => localStorage.removeItem(key),
 };
-const saves = localSaves(storage), files = saveFiles(), audio = flightAudio();
+const developer = new URLSearchParams(location.search).get('dev') === '1';
+const saves = localSaves(storage, developer ? testSaveKey : undefined), files = saveFiles(), audio = flightAudio();
+const overrideKey = 'interplanetary-industries.developer-overrides';
+let developerPanel;
+let modeChanging = false;
 const preferenceKey = 'interplanetary-industries.preferences';
 const settings = { quality: defaultGraphicsPreset, muted: false, volume: .55, autoTrack: true };
-let state = createGame(), view, previousSpeed;
+let state = createGame(), view, previousSpeed, trackedId, autoFollowId;
 let dirty = false, allowAutosave = true, lastSaved = performance.now();
 
 try {
@@ -43,12 +55,18 @@ async function autosave() {
   }
 }
 
-async function switchGame(next, reset = false) {
+async function switchGame(next, reset = false, overrides = developerSettings(state)) {
   next.speed = 0;
+  if (developer) {
+    setDeveloperOptions(next, overrides);
+    settle(next);
+  }
   if (reset) await saves.reset(next);
   else await saves.save(next);
   view?.setFollow(false);
   state = next;
+  autoFollowId = undefined;
+  if (developer) configureDeveloper(overrides);
   allowAutosave = true;
   dirty = false;
   lastSaved = performance.now();
@@ -70,7 +88,7 @@ function operate(action, message) {
 }
 
 function follow(value) {
-  if (value && !activeMission(state)) return;
+  if (value && !state.missions.some(mission => mission.id === value && mission.status === 'active')) return;
   if (view?.setFollow(value)) dashboard.render(state);
 }
 
@@ -86,15 +104,27 @@ const dashboard = createDashboard({
   accept(id) { operate(() => acceptContract(state, Number(id)), 'Contract accepted. Advance received.'); },
   launch(id, vehicleId) {
     operate(() => launch(state, Number(id), vehicleId), 'Launch preparation started.');
-    dashboard.selectTab('missions');
-    if (settings.autoTrack && view) {
-      view.render(state, 0);
-      follow(true);
-    }
+    const mission = state.missions.at(-1);
+    dashboard.jumpTo('missions', mission.id);
+    if (settings.autoTrack && !trackedId) autoFollowId = mission.id;
   },
   expand(id) { operate(() => expandFacility(state, id), 'Facility expanded.'); },
-  rocket(type) { operate(() => orderRocket(state, type), 'Rocket production ordered.'); },
-  component(type, quantity) { operate(() => orderComponent(state, type, quantity), 'Component production ordered.'); },
+  efficiency(id) { operate(() => improveFacility(state, id), 'Efficiency upgraded.'); },
+  priority(id, level) { operate(() => setOrderPriority(state, id, level)); },
+  reserve(vehicle, contract) { operate(() => reserveVehicle(state, vehicle, contract)); },
+  rocket(type) {
+    operate(() => orderRocket(state, type), 'Rocket production ordered.');
+    dashboard.jumpTo('production', state.orders.at(-1)?.id);
+  },
+  'contract-rocket'(value) {
+    const [type, contract] = value.split(':');
+    operate(() => orderRocket(state, type, Number(contract)), 'Rocket ordered and reserved for the contract.');
+    dashboard.jumpTo('production', state.orders.at(-1)?.id);
+  },
+  component(type, quantity) {
+    operate(() => orderComponent(state, type, quantity), 'Component production ordered.');
+    dashboard.jumpTo('production', state.orders.at(-1)?.id);
+  },
   'cancel-order'(id) { operate(() => cancelOrder(state, Number(id)), 'Order cancelled. Unstarted work refunded.'); },
   async save() {
     await saves.save(state);
@@ -114,7 +144,7 @@ const dashboard = createDashboard({
     const url = URL.createObjectURL(new Blob([files.export(state)], { type: 'application/json' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'interplanetary-industries-save.json';
+    anchor.download = developer ? 'interplanetary-industries-test-save.json' : 'interplanetary-industries-save.json';
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
     dashboard.flash('Save exported.');
@@ -124,7 +154,7 @@ const dashboard = createDashboard({
     dashboard.flash('Save imported. Time is paused.');
   },
   async reset() {
-    await switchGame(createGame(), true);
+    await switchGame(developer ? createTestWorld() : createGame(), true, {});
     dashboard.flash('New game started. Time is paused.');
   },
   preference(key, value) {
@@ -148,16 +178,84 @@ try {
   dashboard.flash(error.message, true);
 }
 
+function configureDeveloper(options) {
+  setDeveloperOptions(state, options);
+  const settings = developerSettings(state);
+  try { sessionStorage.setItem(overrideKey, JSON.stringify(settings)); } catch { /* Overrides still apply in this tab. */ }
+  developerPanel?.sync(settings);
+}
+
+async function changeDeveloperMode() {
+  if (modeChanging) return;
+  modeChanging = true;
+  await autosave();
+  const url = new URL(location.href);
+  if (developer) url.searchParams.delete('dev');
+  else url.searchParams.set('dev', '1');
+  location.assign(url);
+}
+
+document.addEventListener('keydown', event => {
+  if (event.repeat || event.code !== 'KeyD' || !event.ctrlKey || event.metaKey ||
+      event.shiftKey === event.altKey || document.querySelector('dialog[open]')) return;
+  event.preventDefault();
+  void changeDeveloperMode();
+}, { capture: true });
+
+if (developer) {
+  state.speed = 0;
+  let options;
+  try { options = JSON.parse(sessionStorage.getItem(overrideKey)); } catch { /* Use default overrides. */ }
+  configureDeveloper(options);
+  const testActions = {
+    capital: amount => setTestCapital(state, amount),
+    production() { completeTestWork(state, true, false); },
+    transport() { completeTestWork(state, false, true); },
+    offers: () => generateTestOffers(state),
+    mission: () => resetTestMission(state),
+    facilities() {
+      const count = maximizeTestFacilities(state);
+      dashboard.flash(count ? count + ' facility upgrades purchased.' : 'No authored upgrade can be purchased with current capital and space.');
+    },
+    override({ name, checked }) {
+      if (Object.hasOwn(developerOptions, name)) configureDeveloper({ ...developerSettings(state), [name]: checked });
+    },
+  };
+  developerPanel = createDeveloperPanel({
+    async run(action, value) {
+      if (action === 'exit') { await changeDeveloperMode(); return; }
+      if (action === 'scenario' || action === 'reset') {
+        const next = createTestWorld(action === 'reset' ? 'normal' : value);
+        await switchGame(next, true, developerSettings(next));
+        dashboard.flash('Fresh test world loaded. Time is paused.');
+        return;
+      }
+      operate(() => testActions[action](value));
+      if (action === 'mission') {
+        view?.setFollow(false);
+        dashboard.flash('Test mission reset. Launch costs refunded.');
+      }
+    },
+    error: message => dashboard.flash(message, true),
+  });
+  developerPanel.sync(developerSettings(state));
+  settle(state);
+  document.querySelector('#reset-dialog p').textContent =
+    'This replaces only your local developer test world and clears its overrides.';
+  if (allowAutosave) dashboard.storage('Developer test storage');
+}
+
 try {
   view = createEarthView(document.getElementById('world'), id => dashboard.selectTab('facilities', id), following => {
-    if (following) {
+    if (following && !trackedId) {
       previousSpeed = state.speed;
       setSpeed(state, 1);
-    } else {
+    } else if (!following) {
       setSpeed(state, previousSpeed ?? state.speed);
       previousSpeed = undefined;
     }
     dirty = true;
+    trackedId = following || undefined;
     dashboard.setFollow(following);
     dashboard.render(state);
   }, settings.quality, points => dashboard.setMap(points));
@@ -172,27 +270,33 @@ function frame(now) {
   const seconds = Math.max(0, Math.min(.25, (now - previousFrame) / 1000));
   previousFrame = now;
   const lastMinutes = state.minutes;
-  const mission = activeMission(state);
+  const active = state.missions.filter(mission => mission.status === 'active');
   const oldWarning = cashWarning(state);
   const lastMoneyEntry = state.ledger.at(-1);
   if (!document.hidden) advance(state, seconds);
   if (lastMinutes !== state.minutes) dirty = true;
-  if (mission?.status === 'complete') dashboard.flash(`${flightCode(mission.id)} · Payload delivered. Final payment received.`);
-  else if (cashWarning(state) && !oldWarning) dashboard.flash(cashWarning(state), true);
+  const completed = active.filter(mission => mission.status === 'complete');
+  if (completed.length) dashboard.flash(`${completed.map(mission => flightCode(mission.id)).join(', ')} · Payload delivered. Final payment received.`, false, `missions:${completed[0].id}`);
+  else if (cashWarning(state) && !oldWarning) dashboard.flash(cashWarning(state), true, 'finances:');
   const changed = lastMoneyEntry !== state.ledger.at(-1);
   if (changed || now - lastUi > 145) {
     dashboard.render(state);
     lastUi = now;
   }
   view?.render(state, document.hidden ? 0 : seconds);
+  if (autoFollowId && state.missions.some(mission => mission.id === autoFollowId && mission.status === 'active')) {
+    if (!trackedId && settings.autoTrack) follow(autoFollowId);
+    autoFollowId = undefined;
+  }
   if (changed || now - lastSaved > scenario.autosaveSeconds * 1_000) void autosave();
-  audio.update(!document.hidden && state.speed && previousSpeed !== undefined ? activeMission(state) : null);
+  audio.update(!document.hidden && state.speed && trackedId && !settings.muted ? state.missions.find(mission => mission.id === trackedId && mission.status === 'active') : null);
   requestAnimationFrame(frame);
 }
 
 document.addEventListener('visibilitychange', () => {
   previousFrame = performance.now();
   if (document.hidden) {
+    if (previousSpeed !== undefined) previousSpeed = 0;
     setSpeed(state, 0);
     audio.update(null);
     dirty = true;

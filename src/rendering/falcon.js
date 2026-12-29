@@ -1,9 +1,7 @@
-import * as THREE from 'three';
-import { falcon } from '../data/scenario.js';
 import { cues } from '../data/flight.js';
-import { earthLayout, launchRail } from '../worlds/earth-layout.js';
-import { railYaw } from './launch-motion.js';
+import { falcon } from '../data/vehicles.js';
 import { bake, box, cylinder, member, mesh, seeded } from './model-tools.js';
+import * as THREE from 'three';
 
 function livery() {
   const canvas = document.createElement('canvas');
@@ -56,7 +54,7 @@ function livery() {
   return texture;
 }
 
-export function buildFalcon(scene, m) {
+export function buildFalcon(scene, m, ground = scene) {
   const rocket = new THREE.Group();
   scene.add(rocket);
   const r = falcon.coreDiameterM / 2;
@@ -103,7 +101,13 @@ export function buildFalcon(scene, m) {
     for (let i = 1; i < 6; i++) box(hinge, m.silver, .016, .079, .85, side * i * .29, 0, 0, false);
     return hinge;
   });
-  cylinder(booster, graphite, r * 1.008, r * 1.008, .22, 0, split - .11, 0, 48);
+  // A hollow interstage surrounds the vacuum bell before separation.
+  const interstageRim = [[r * .91, split - 2.9], [r * .91, split], [r, split]]
+    .reverse().map(([radius, y]) => new THREE.Vector2(radius, y));
+  mesh(booster, new THREE.LatheGeometry(interstageRim, 48), graphite, 0, 0, 0);
+  cylinder(booster, graphite, r * .98, r * .98, .16, 0, split - 2.95, 0, 48);
+  cylinder(upper, graphite, r * .999, r * .94, .36, 0, split + .18, 0, 48);
+  cylinder(upper, alloy, .63, .49, .43, 0, split - .19, 0, 32);
   for (const height of [2.26, 17.12, 31.05, 32.55, 37.94, 41.90, 42.03]) {
     cylinder(height < split ? booster : upper, m.silver, r + .02, r + .02, .033, 0, height, 0, 40);
   }
@@ -118,16 +122,23 @@ export function buildFalcon(scene, m) {
     cable.castShadow = false;
     box(upper, m.steel, .16, 1.6, .18, side * r * .93, 40.3, .64, false);
   }
-  const vacuumBell = cylinder(upper, alloy, .34, .78, 1.82, 0, split - 1.11, 0, 24);
-  upper.remove(vacuumBell);
+  const nozzleBase = split - 2.48;
+  const nozzleShell = [[.39, split - .3], [.57, split - 1.12], [.88, nozzleBase + .52], [1.08, nozzleBase]]
+    .reverse().map(([radius, y]) => new THREE.Vector2(radius, y));
+  const nozzleLining = [[1.08, nozzleBase], [1.01, nozzleBase], [.94, nozzleBase + .36],
+    [.62, nozzleBase + 1.22], [.30, split - .55], [0, split - .55]]
+    .reverse().map(([radius, y]) => new THREE.Vector2(radius, y));
+  mesh(upper, new THREE.LatheGeometry(nozzleShell, 48), alloy, 0, 0, 0);
+  mesh(upper, new THREE.LatheGeometry(nozzleLining, 48), graphite, 0, 0, 0);
+  cylinder(upper, graphite, .4, .4, .06, 0, split - .61, 0, 32);
   bake(booster);
   upper.remove(satellite, ...shells);
   bake(upper);
-  upper.add(vacuumBell, satellite, ...shells);
+  upper.add(satellite, ...shells);
 
   const deck = new THREE.Group();
   const arm = new THREE.Group();
-  scene.add(deck, arm);
+  ground.add(deck, arm);
   box(deck, m.steel, 5.0, .49, 13.1, 0, .50, -2.35);
   box(deck, m.silver, 4.32, .14, 12.35, 0, .81, -2.35);
   for (let z = -7.7; z < 3.3; z += 1.85) for (const x of [-2.05, 2.05]) {
@@ -151,23 +162,23 @@ export function buildFalcon(scene, m) {
 
   return {
     rocket,
+    hideGround() { arm.visible = deck.visible = false; },
     positionOnRail(pose) {
       rocket.visible = pose.visible;
-      rocket.position.set(pose.x, launchRail.deckY, pose.z);
-      rocket.rotation.set(pose.tilt, railYaw, 0, 'YXZ');
+      rocket.position.set(pose.x, pose.y, pose.z);
+      rocket.rotation.set(pose.tilt, pose.yaw, 0, 'YXZ');
       arm.visible = deck.visible = true;
       arm.position.copy(rocket.position);
-      arm.rotation.set(pose.arm, railYaw, 0, 'YXZ');
-      deck.position.set(pose.x, earthLayout.pad1.y, pose.z);
-      deck.rotation.y = railYaw;
+      arm.rotation.set(pose.arm, pose.yaw, 0, 'YXZ');
+      deck.position.set(pose.x, pose.y - 2.45, pose.z);
+      deck.rotation.y = pose.yaw;
     },
     stage(elapsed = 0) {
       const separated = elapsed >= cues.separation;
       const drift = Math.max(0, elapsed - cues.separation);
-      booster.position.set(-.6 * drift ** 2, -2.25 * drift ** 2, 0);
-      booster.rotation.z = .07 * drift;
-      booster.visible = drift < 15;
-      vacuumBell.visible = separated;
+      booster.position.set(-.95 * drift ** 2, -4.1 * drift - 2.45 * drift ** 2, .5 * drift ** 2);
+      booster.rotation.z = .085 * Math.max(0, drift - .55) * THREE.MathUtils.smoothstep(drift, .55, 1.3);
+      booster.visible = drift < 10;
       const opening = Math.max(0, elapsed - cues.fairing);
       for (const [i, shell] of shells.entries()) {
         const side = i === 0 ? 1 : -1;
@@ -183,8 +194,9 @@ export function buildFalcon(scene, m) {
         panel.rotation.z = (i === 0 ? -1 : 1) * (Math.PI / 2) * (1 - Math.min(1, release / 3));
       }
       return {
-        trackingY: separated ? (split + falcon.heightM) / 2 + release * .7 : falcon.heightM * .47,
-        plumeY: separated ? split - 2.22 : 0,
+        trackingY: THREE.MathUtils.lerp(falcon.heightM * .47, (split + falcon.heightM) / 2,
+          THREE.MathUtils.smoothstep(drift, 0, 2)) + release * .7,
+        plumeY: separated ? nozzleBase : 0,
       };
     },
   };

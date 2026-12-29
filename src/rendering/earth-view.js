@@ -1,18 +1,15 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { defaultGraphicsPreset, graphicsPresets } from '../data/graphics.js';
 import { facilities } from '../data/facilities.js';
-import { cues } from '../data/flight.js';
-import { activeMission } from '../systems/operations.js';
-import { complexes, earthLayout } from '../worlds/earth-layout.js';
-import { groundHeight, makeTerrain, makeVegetation } from '../worlds/earth-terrain.js';
+import { defaultGraphicsPreset, graphicsPresets } from '../data/graphics.js';
 import { haze, makeAtmosphere, sunDirection } from './atmosphere.js';
 import { cargoRenderer } from './cargo.js';
-import { buildFalcon } from './falcon.js';
-import { ascent, launchPose } from './launch-motion.js';
-import { makeLiftoff } from './liftoff.js';
+import { makeTerrain, makeVegetation } from './earth-terrain.js';
+import { createLaunchView } from './launch-view.js';
 import { makeMaterials } from './model-tools.js';
 import { buildSpaceport } from './spaceport.js';
+import { complexes, earthLayout } from '../worlds/earth-layout.js';
+import { groundHeight } from '../worlds/earth-surface.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const { clamp, lerp, degToRad } = THREE.MathUtils;
 
@@ -46,7 +43,7 @@ function locationFrame(id, xz) {
 }
 
 export function createEarthView(element, onSelect, onFollowChange, initialQuality = defaultGraphicsPreset, onMap = () => {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
@@ -80,7 +77,9 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
   sun.shadow.radius = 2.1;
   sun.shadow.autoUpdate = false;
   Object.assign(sun.shadow.camera, { near: 4, far: 5000 });
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfedfd, 0x968d72, 1.12));
+  const ambient = new THREE.HemisphereLight(0xdfedfd, 0x968d72, 1.12);
+  for (const light of [sun, ambient]) light.layers.enable(1);
+  scene.add(sun, sun.target, ambient);
   const ground = new THREE.Group();
   scene.add(ground);
   const atmosphere = makeAtmosphere(scene, ground);
@@ -90,15 +89,14 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
   const materials = makeMaterials();
   const spaceport = buildSpaceport(ground, materials, surfaceHeight);
   const syncCargo = cargoRenderer(ground, materials, surfaceHeight);
-  const craft = buildFalcon(scene, materials);
-  const { rocket } = craft;
-  const liftoff = makeLiftoff(scene, rocket);
+  const launchView = createLaunchView(scene, ground, materials, spaceport.setDoor, element.clientHeight * renderer.getPixelRatio() * 1.10);
   let preset = graphicsPresets[initialQuality] ?? graphicsPresets[defaultGraphicsPreset];
   let follows = false, snapshot = null, returning = null, transition = null, pointerStart = null;
-  let time = 0, visibleTarget = false, oldVehiclePose = '', shadowRadius = 0, shadowEnabled = false;
-  let lastPose = null, regionFramed = true, plumeY = 0;
+  let followId, shadowRadius = 0, shadowEnabled = false;
+  let regionFramed = true;
   const pointer = new THREE.Vector2(), ray = new THREE.Raycaster();
-  const movingCenter = new THREE.Vector3(), lastCenter = new THREE.Vector3(), delta = new THREE.Vector3();
+  ray.layers.enable(1);
+  const delta = new THREE.Vector3();
   const shadowCenter = new THREE.Vector3(Infinity, 0, Infinity);
   const marker = new THREE.Vector3();
 
@@ -110,7 +108,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    liftoff.resize(height * renderer.getPixelRatio() * 1.10);
+    launchView.resize(height * renderer.getPixelRatio() * 1.10);
     if (regionFramed && !follows && !returning) transition = regionFrame(expansions, camera.aspect);
     needsRender = true;
   }
@@ -126,37 +124,39 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
       sun.shadow.mapSize.set(preset.shadows, preset.shadows);
     }
     sun.shadow.needsUpdate = true;
-    camera.far = preset.viewDistance;
     updateVegetation(preset, expansions);
     resize();
   }
 
-  function setFollow(follow) {
-    if (follow === follows || (follow && !visibleTarget)) return false;
-    follows = follow;
-    controls.enablePan = !follow;
+  function setFollow(id) {
+    const body = id && launchView.bodyForMission(id);
+    if (id && !body || id === followId || (!id && !follows)) return false;
+    const wasFollowing = follows;
+    follows = Boolean(id);
+    followId = id || undefined;
+    controls.enablePan = !follows;
     transition = null;
-    if (follow) {
-      snapshot = {
-        position: camera.position.clone(), target: controls.target.clone(),
-        rotation: camera.quaternion.clone(), zoom: camera.zoom, selectedView, regionFramed,
-      };
+    if (follows) {
+      if (!wasFollowing && !returning) {
+        snapshot = {
+          position: camera.position.clone(), target: controls.target.clone(),
+          rotation: camera.quaternion.clone(), zoom: camera.zoom, selectedView, regionFramed,
+        };
+      }
       returning = null;
       controls.enabled = true;
-      controls.saveState();
-      controls.reset();
       delta.subVectors(camera.position, controls.target);
       if (Math.hypot(delta.x, delta.z) < delta.length() * .52) delta.set(75, 38, 65);
       delta.setLength(clamp(delta.length(), 55, 125));
-      controls.target.copy(lastCenter);
-      camera.position.copy(lastCenter).add(delta);
+      controls.target.copy(body.center);
+      camera.position.copy(body.center).add(delta);
       controls.update();
       regionFramed = false;
     } else {
       returning = { from: camera.position.clone(), target: controls.target.clone(), elapsed: 0, space: atmosphere.space.value };
       controls.enabled = false;
     }
-    onFollowChange(follows);
+    onFollowChange(followId);
     needsRender = true;
     return true;
   }
@@ -190,6 +190,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     if (returning) { returning.focusAfter = id; return; }
     selectedView = id;
     regionFramed = id === 'region';
+    const lastPose = launchView.transporterPose();
     transition = regionFramed ? regionFrame(expansions, camera.aspect) : locationFrame(id,
       lastPose && { x: lastPose.x, z: lastPose.z, y: groundHeight(lastPose.x, lastPose.z) });
     needsRender = true;
@@ -215,7 +216,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.needsUpdate = true;
     }
-    if (moved && rocket.position.y < 360 && radius < 400) sun.shadow.needsUpdate = true;
+    if (moved && launchView.visibleRockets().some(rocket => rocket.position.y < 360) && radius < 400) sun.shadow.needsUpdate = true;
   }
 
   controls.addEventListener('start', () => { transition = null; regionFramed = false; });
@@ -231,13 +232,13 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     const rect = canvas.getBoundingClientRect();
     pointer.set((event.clientX - rect.x) / rect.width * 2 - 1, 1 - (event.clientY - rect.y) / rect.height * 2);
     ray.setFromCamera(pointer, camera);
-    const hits = ray.intersectObjects([...spaceport.sites, ...(rocket.visible ? [rocket] : [])], true);
+    const hits = ray.intersectObjects([...spaceport.sites, ...launchView.visibleRockets()], true);
     for (const hit of hits) {
       if (!hit.object.visible || !hit.object.parent?.visible) continue;
       let object = hit.object;
-      while (object && !object.userData.facility && object !== rocket) object = object.parent;
+      while (object && !object.userData.facility) object = object.parent;
       if (!object) continue;
-      onSelect(object === rocket ? 'pad1' : object.userData.facility);
+      onSelect(object.userData.facility);
       break;
     }
   });
@@ -256,36 +257,13 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
         if (regionFramed && !returning) transition = regionFrame(expansions, camera.aspect);
         sun.shadow.needsUpdate = needsRender = true;
       }
-      const mission = activeMission(state);
-      const elapsed = mission?.elapsed ?? 0;
-      const flying = elapsed >= cues.liftoff;
-      const flightTime = flying ? elapsed - cues.liftoff : null;
-      if (!mission && follows) setFollow(false);
       if (syncCargo(state.transports)) needsRender = true;
-      const pose = launchPose(state);
-      lastPose = pose;
-      const poseKey = `${pose.railProgress}|${pose.tilt}|${pose.arm}|${pose.visible}|${elapsed}|${pose.door}`;
-      const moved = poseKey !== oldVehiclePose;
-      if (moved) {
-        oldVehiclePose = poseKey;
-        craft.positionOnRail(pose);
-        spaceport.setDoor(pose.door);
-        const stage = craft.stage(elapsed);
-        plumeY = stage.plumeY;
-        if (flying) {
-          ascent(flightTime, rocket.position);
-          rocket.rotation.set(-1.28 * THREE.MathUtils.smoothstep(flightTime, 2, 34), -Math.PI / 2, 0, 'YXZ');
-        }
-        visibleTarget = rocket.visible;
-        if (visibleTarget) {
-          movingCenter.set(0, stage.trackingY, 0).applyEuler(rocket.rotation).add(rocket.position);
-          if (follows) {
-            camera.position.add(delta.subVectors(movingCenter, controls.target));
-            controls.target.copy(movingCenter);
-          }
-          lastCenter.copy(movingCenter);
-        }
-        needsRender = true;
+      const { moved, needsRender: flightChanged, tracking } = launchView.render(state, seconds, preset.effects, followId);
+      if (flightChanged) needsRender = true;
+      if (follows && !tracking) setFollow(false);
+      if (tracking) {
+        camera.position.add(delta.subVectors(tracking.center, controls.target));
+        controls.target.copy(tracking.center);
       }
       const restore = returning;
       const restoring = Boolean(restore);
@@ -314,25 +292,45 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
         camera.lookAt(controls.target);
         needsRender = true;
       }
-      if (state.speed) time += seconds;
-      if (!needsRender && !(state.speed && pose.vapor)) return;
+      if (!needsRender) return;
       needsRender = false;
       const distance = camera.position.distanceTo(controls.target);
+      const space = tracking?.flying ? THREE.MathUtils.smoothstep(tracking.rocket.position.y, 350, 2850) :
+        (restore ? restore.space * (1 - restore.elapsed) : 0);
+      atmosphere.space.value = space;
+      atmosphere.blendOrbit(space);
+      ground.visible = space < 1;
+      // The coastal water footprint exceeds the ground presets' view distance.
+      const far = tracking?.flying || returning ? 24_000 : preset.viewDistance;
       const near = clamp(distance * .0014, .18, 8);
-      if (Math.abs(near - camera.near) > .12) {
+      if (camera.far !== far || Math.abs(near - camera.near) > .12) {
+        camera.far = far;
         camera.near = near;
         camera.updateProjectionMatrix();
       }
-      const space = follows && flying ? THREE.MathUtils.smoothstep(rocket.position.y, 350, 2850) :
-        (restore ? restore.space * (1 - restore.elapsed) : 0);
-      atmosphere.space.value = space;
-      ground.visible = space < .995;
       const altitudeHaze = lerp(1, .58, THREE.MathUtils.smoothstep(camera.position.y, 130, 3000));
       scene.fog.density = preset.fog * altitudeHaze;
       atmosphere.mistDensity.value = .00015 * altitudeHaze;
-      liftoff.update(flightTime, pose.vapor, time, preset.effects, plumeY);
       updateShadows(moved);
-      renderer.render(scene, camera);
+      if (space > 0 && space < 1) {
+        camera.layers.set(0);
+        renderer.render(scene, camera);
+        const background = scene.background;
+        scene.background = null;
+        renderer.autoClear = false;
+        camera.layers.set(2);
+        renderer.render(scene, camera);
+        camera.layers.set(1);
+        renderer.render(scene, camera);
+        scene.background = background;
+        renderer.autoClear = true;
+      } else {
+        camera.layers.set(0);
+        camera.layers.enable(1);
+        renderer.render(scene, camera);
+      }
+      camera.layers.set(0);
+      camera.layers.enable(1);
       if (selectedView !== 'region' || follows || restoring || distance < 850) onMap(null);
       else {
         const labels = Object.fromEntries(Object.entries(complexes).map(([id, { center: [x, z] }]) => {

@@ -1,9 +1,9 @@
 import { productionHall, campusOffice, serviceWing } from './industrial-buildings.js';
 import * as THREE from 'three';
 import { facilities } from '../data/facilities.js';
-import { asRoadCurve, earthLayout } from '../worlds/earth-layout.js';
+import { asRoadCurve, earthLayout, railForPad } from '../worlds/earth-layout.js';
 import { bake, box, cylinder, label, member, mesh, seeded } from './model-tools.js';
-import { buildRoad, buildTransport } from './transport.js';
+import { buildLaunchRail, buildRoad, buildTransport } from './transport.js';
 
 function asphalt(parent, material, width, depth, x = 0, z = 0) {
   return box(parent, material, width, .13, depth, x, .025, z, false);
@@ -200,7 +200,7 @@ function model(parent, m, site) {
   group.position.set(site.x, site.y, site.z);
   group.userData.facility = baseId;
   parent.add(group);
-  if (site.form && !['bulk','cryo','stand'].includes(site.form)) serviceWing(group,m,site);
+  if (site.form && !['bulk','cryo','stand','pad'].includes(site.form)) serviceWing(group,m,site);
   else if (info.kind === 'hall') productionHall(group, m, site, baseId);
   else if (info.kind === 'office') campusOffice(group, m, site, baseId);
   else if (info.kind === 'pad') launchPad(group, m);
@@ -351,7 +351,8 @@ export function buildSpaceport(scene, materials, surfaceHeight) {
       for (const site of expansions) {
         if (site.internal || built.has(site.id)) continue;
         const building = model(scene, materials, site);
-        const access = site.road ? buildRoad(scene, materials, surfaceHeight, asRoadCurve(site.road)) : null;
+        const access = site.parentId === 'pad1' ? buildLaunchRail(scene, materials, railForPad(site)) :
+          site.road ? buildRoad(scene, materials, surfaceHeight, asRoadCurve(site.road)) : null;
         built.set(site.id, { building, access, plan:site });
       }
     },

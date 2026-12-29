@@ -1,4 +1,4 @@
-# Interplanetary Industries v0.3b
+# Interplanetary Industries v0.3.1c
 
 Singleplayer managementgame voor desktopbrowsers met WebGL 2. Beheer vroege Falcon 9-operaties in Gulf Range, een fictieve kustregio met drie industriële complexen.
 
@@ -29,6 +29,20 @@ Sleep om te draaien, sleep met de rechtermuisknop om te verplaatsen en scroll om
 
 Onder **Settings** staan Low, Medium en High, lanceervolume, dempen en automatisch volgen van nieuwe lanceringen. High is de standaard. **Save now** en autosave gebruiken hetzelfde lokale slot. Gebruik **Export JSON** en **Import JSON** om een opslag naar een andere browser of poort te verplaatsen. Bij laden en bij het verlaten van het tabblad pauzeert het spel. Oudere saves worden bij laden naar het huidige formaat omgezet.
 
+## Developer Mode
+
+Open [de testwereld](http://127.0.0.1:5187/?dev=1) of gebruik **Ctrl+Shift+D**. Als je browser die combinatie reserveert, gebruik dan **Ctrl+Alt+D** (op macOS **Control+Option+D**). Klik op **Developer Test World** om het paneel te openen. Gebruik dezelfde sneltoets of **Exit Developer Mode** om terug te gaan.
+
+Kies een scenario en klik **Start fresh scenario** om het vanaf het begin te testen. Het spel start in pauze. Voor een herhaalbare lancering kies je **Launch Testing**, accepteer je een passend contract en klik je op **Start launch**. De vlucht duurt 60 seconden speeltijd. Na aflevering kun je meteen met de volgende beschikbare raket en een volgend contract testen. **Reset active mission** geeft het geaccepteerde contract en de ingezette raket terug en boekt de lanceerkosten terug, mits er een vlootpositie vrij is.
+
+- **Normal Gameplay** en **Economy Testing** starten met de normale regels.
+- **Production Testing** en **Facility Testing** heffen alleen de kasblokkades op. De kosten blijven zichtbaar in het kasboek.
+- **Logistics Testing** begint met één complete set onderdelen bij de fabrieken. Bestel een raket om ze over de weg te laten leveren.
+- **Stress Testing** begint met betaalde uitbreidingen en meerdere betaalde productieorders binnen de normale capaciteit.
+- **Maximize facilities** doorloopt de ontworpen bouw- en upgrade­stappen via de normale aankoopregels. De beschikbare interne efficiency-upgrades hebben per faciliteit een vast eindniveau.
+
+Alle schakelaars zijn onafhankelijk. Automatische contractvernieuwing verlengt geaccepteerde contracten bij hun deadline zonder nieuw voorschot. **Ignore launch cooldown** slaat turnaround en automatische brandstofaanvulling over. De integratievoorbereiding loopt in speltijd door. **Reset test world** herstelt de startsituatie en schakelt de overrides uit. De testwereld gebruikt een eigen lokaal saveslot. Overrides blijven in het huidige tabblad behouden bij herladen.
+
 ## Tests en GitHub Pages
 
 ```sh
@@ -36,6 +50,10 @@ pnpm test
 pnpm build
 ```
 
-De tests draaien zonder browser. Volg de spelstappen hierboven voor de 3D-weergave en camerabediening. Zie [PROGRESS.md](PROGRESS.md) voor de uitgevoerde browsercontroles. De statische build gebruikt relatieve assetpaden en past op een GitHub Pages-projectpad. De bestaande workflow draait bij pushes naar `main` de tests en publiceert `dist/`. De lokale v0.3b wacht op beoordeling.
+Kies voor een gerichte controle bijvoorbeeld `node --test tests/operations.test.js`. De [systeemkaart](ARCHITECTURE.md) koppelt onderwerpen aan de relevante testbestanden. Zie [PROGRESS.md](PROGRESS.md) voor de uitgevoerde releasecontroles.
+
+Start voor de UI- en 3D-controles de gebouwde game op poort 5187 en draai `pnpm test:browser`. De test gebruikt Playwright, Chromium en een tijdelijk profiel. Het Pages-projectpad wordt lokaal nagebootst. Gebruik bij een aanwezige externe Playwright-installatie `PLAYWRIGHT_MODULE` en zo nodig `CHROMIUM_EXECUTABLE` en `CHROMIUM_ANGLE`. Zet `PORT` voor een afwijkende serverpoort en `BROWSER_SCREENSHOT_PREFIX=.browser/controle` om schermafbeeldingen op te slaan.
+
+De statische build kopieert de game, de gebruikte Three.js-modules en de terreinassets naar `dist/`. De GitHub-workflow voert tests en build uit. Een push naar `main` activeert de bestaande Pages-publicatie.
 
 De [v0.3-ontwerpkit](design/v0.3/README.md) bevat de schaalvaste plattegronden en referenties. Zie ook [GAME_DESIGN.md](GAME_DESIGN.md) en [ARCHITECTURE.md](ARCHITECTURE.md).

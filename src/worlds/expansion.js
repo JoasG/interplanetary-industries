@@ -1,6 +1,7 @@
 import { facilities } from '../data/facilities.js';
-import { asRoadCurve, constructionBounds, earthLayout, launchRail, roadEdge, roadNetwork, roadCurves } from './earth-layout.js';
-import { groundHeight } from './earth-terrain.js';
+import { expansionTerms } from '../data/upgrades.js';
+import { asRoadCurve, constructionBounds, earthLayout, launchRail, roadCurves, roadEdge, roadNetwork } from './earth-layout.js';
+import { groundHeight } from './earth-surface.js';
 
 const start = Object.values(earthLayout);
 const infrastructureClearance = 1.8;
@@ -8,6 +9,7 @@ const detachedStandSites = [[1160, 2157], [947, 2350], [1266, 2405], [651, 2310]
 // Each physical reservation is relative to the original facility. Dimensions
 // include the apron, so later construction also clears the loading face.
 const growth = {
+  pad1: [['Launch Pad 2',0,-108,65,65]],
   engine: [['Clean assembly wing',-47,0,29,30,'clean'],null,['Compressor house',6,-25,19,15,'plant']],
   structures: [['Forming line extension',62,0,34,40,'forming'],null,['Tooling shop',-19,-29,33,18,'clean']],
   assembly: [null,['Parallel integration bay',0,-27,65,19,'bay'],['Handling plant',-49,-3,18,15,'plant']],
@@ -113,8 +115,8 @@ function nextExpansion(parentId, expansions, count) {
   for (const [x, z] of options) {
     const site = {
       id, parentId, complex:base.complex, x, z, width:design?.[3] ?? upgrade.width,
-      depth:design?.[4] ?? upgrade.depth, form:design?.[5] ?? 'stand', name:design?.[0] ?? upgrade.name,
-      y:facility.kind === 'stand' ? groundHeight(x,z) : base.y,
+      depth:design?.[4] ?? upgrade.depth, form:design?.[5] ?? facility.kind, name:design?.[0] ?? upgrade.name,
+      y:['pad', 'stand'].includes(facility.kind) ? groundHeight(x,z) : base.y,
     };
     if (!eligible(site, occupied, roads)) continue;
     if (facility.kind === 'stand') {
@@ -126,35 +128,49 @@ function nextExpansion(parentId, expansions, count) {
   return facility.kind === 'stand' ? null : internal;
 }
 
-export function planExpansion(parentId, expansions) {
-  return nextExpansion(parentId, expansions, expansions.filter(site=>site.parentId===parentId).length);
+function builtStep(site) {
+  return Number(site.id.split('-').at(-1)) - 1;
 }
 
-// Saves record construction order. Replaying a plan checks geometry and regenerates stable IDs.
+function physicalSteps(id) {
+  if (facilities[id].kind === 'stand') return detachedStandSites.map((_, step) => step);
+  return (growth[id] ?? []).flatMap((design, step) => design ? [step] : []);
+}
+
+export function planExpansion(id, expansions) {
+  for (const [level, step] of physicalSteps(id).entries()) {
+    if (expansions.some(site => site.parentId === id && builtStep(site) === step)) continue;
+    const site = nextExpansion(id, expansions, step);
+    if (site && !site.internal) return { ...site, ...expansionTerms(id, level) };
+  }
+  return null;
+}
+
+// Old saves retain their purchased levels and the geometry from their original steps.
 export function restoreExpansions(order) {
   if (!Array.isArray(order)) return null;
-  const sites = [], occupied = [], counts = new Map();
-  for (const id of order) {
-    if (typeof id !== 'string') return null;
-    const count = counts.get(id) ?? 0;
-    const site = nextExpansion(id, occupied, count);
+  const sites = [], counts = new Map();
+  for (const entry of order) {
+    const legacy = typeof entry === 'string';
+    const id = legacy ? entry : entry?.parentId;
+    if (!Object.hasOwn(facilities, id) || !facilities[id].upgrade) return null;
+    const step = legacy ? counts.get(id) ?? 0 : entry.step;
+    if (!Number.isSafeInteger(step) || step < 0 || sites.some(site => site.parentId === id && builtStep(site) === step)) return null;
+    const site = nextExpansion(id, sites, step);
     if (!site) return null;
-    sites.push(site);
-    counts.set(id,count+1);
-    if (!site.internal) occupied.push(site);
+    counts.set(id, step + 1);
+    const level = physicalSteps(id).indexOf(step);
+    if (legacy || entry.legacy === true) {
+      if (!facilities[id].upgrade.gain) return null;
+      sites.push({ ...site, legacy: true, gain: facilities[id].upgrade.gain, monthly: 65_000 });
+    } else {
+      if (level < 0 || site.internal) return null;
+      sites.push({ ...site, ...expansionTerms(id, level) });
+    }
   }
   return sites;
 }
 
-export function expansionQuote(state, id) {
-  const facility = facilities[id];
-  const count = state.expansions.filter(site => site.parentId === id).length;
-  const upgrade = facility.upgrade;
-  const capacity = facility.capacity + count * (upgrade?.gain ?? 0);
-  if (!upgrade) return { capacity };
-  const site = planExpansion(id, state.expansions);
-  const cost = Math.round(upgrade.cost * (1 + count * .18));
-  const reason = !site ? 'No suitable space remains at this complex.' :
-    state.cash < cost ? 'Insufficient capital.' : '';
-  return { capacity, site, cost, reason, gain: upgrade.gain, name: site?.name ?? upgrade.name };
-}
+export const expansionRecord = site => ({
+  parentId: site.parentId, step: builtStep(site), ...(site.legacy ? { legacy: true } : {}),
+});
