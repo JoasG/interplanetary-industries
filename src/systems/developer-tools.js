@@ -59,14 +59,23 @@ export function resetTestMission(state) {
   requireDeveloperWorld(state);
   const mission = activeMission(state) ?? state.missions.find(missionPending);
   if (!mission) return 'No active test mission to reset.';
-  if (fleetOccupied(state) >= fleetCapacity(state)) return 'Free a fleet position before resetting this mission.';
+  if (mission.flight && fleetOccupied(state) >= fleetCapacity(state)) return 'Free a fleet position before resetting this mission.';
   const vehicle = state.fleet.find(vehicle => vehicle.id === mission.vehicleId);
   const contract = state.contracts.find(contract => contract.id === mission.contractId);
+  if (integrationOccupied(state, mission) >= capacity(state, 'hif')) {
+    const standby = state.fleet.find(item => ['ready', 'transport'].includes(item.status) && !item.contractId && item.id !== vehicle.id);
+    if (standby) {
+      standby.status = 'assembled';
+      state.transports = state.transports.filter(move => move.vehicleId !== standby.id);
+    }
+  }
   vehicle.status = integrationOccupied(state, mission) < capacity(state, 'hif') ? 'ready' : 'assembled';
-  contract.status = 'accepted';
-  contract.deadline = state.minutes + Math.max(1, contract.deadline - mission.startedAt);
+  if (contract) {
+    contract.status = 'accepted';
+    contract.deadline = state.minutes + Math.max(1, contract.deadline - mission.startedAt);
+  }
   state.missions = state.missions.filter(item => item !== mission);
-  post(state, `${flightCode(mission.id)} · developer launch refund`, launchCost);
+  post(state, `${flightCode(mission)} · developer launch refund`, launchCost);
   return '';
 }
 
@@ -83,7 +92,7 @@ export function createTestWorld(id = 'normal') {
   }
   if (id === 'stress') {
     // Fixture capital pays for upgrades and work through the normal economy.
-    setTestCapital(state, 20 * scenario.startingCash);
+    setTestCapital(state, 30 * scenario.startingCash);
     maximizeTestFacilities(state);
     for (let i = 0; i < fleetCapacity(state); i++) orderRocket(state, falcon.id);
   }

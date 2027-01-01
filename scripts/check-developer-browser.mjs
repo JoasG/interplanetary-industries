@@ -46,7 +46,9 @@ await context.route(base + '**', async route => {
     return;
   }
   if (relative.startsWith('assets/')) assets.add(relative);
-  if (relative === 'src/main.js') body = body + '\nwindow.readGame = () => structuredClone(state);';
+  if (relative === 'src/main.js') body = body + '\nwindow.readGame = () => structuredClone(state);\n' +
+    'window.advanceGame = (seconds, speed = state.speed) => { const before = state.speed; setSpeed(state, speed); advance(state, seconds); setSpeed(state, before); dashboard.render(state); };';
+  if (relative === 'src/rendering/falcon.js') body = body.toString().replace('    rocket,', '    rocket, payloadVisible: () => satellite.visible,');
   if (relative === 'src/rendering/earth-view.js') {
     body = body.toString().replace('  setQuality(initialQuality);',
       `  const firstRocket = () => launchView.visibleRockets()[0];
@@ -54,6 +56,19 @@ await context.route(base + '**', async route => {
         cameraMode: () => ({ follows, followId, returning: Boolean(returning) }),
         facilityModels: () => spaceport.sites.length,
         visibleRockets: () => launchView.visibleRockets().length,
+        bodyType: id => launchView.bodyForMission(id)?.type,
+        vehicleGeometry: id => {
+          const body = launchView.bodyForMission(id);
+          const rocket = body.craft.rocket;
+          const extent = new THREE.Box3();
+          rocket.children.slice(0, 2).forEach(stage => stage.traverse(object => {
+            if (!object.geometry || !object.visible || object.parent.visible === false) return;
+            object.geometry.computeBoundingBox();
+            extent.union(object.geometry.boundingBox);
+          }));
+          return { type: body.type, top: extent.max.y, width: extent.max.x - extent.min.x };
+        },
+        payloadVisible: id => launchView.bodyForMission(id)?.craft.payloadVisible(),
         trackedY: () => controls.target.clone().sub(firstRocket().position).applyQuaternion(firstRocket().quaternion.clone().invert()).y,
         rocketPose: () => {
           const rocket = firstRocket();
@@ -83,8 +98,14 @@ const togglePanel = () => panel.locator('summary').click();
 const preset = label => page.getByLabel('Scene quality').selectOption(label);
 const follow = () => page.getByRole('button', { name: 'Track vehicle' }).click();
 const cameraAt = id => wait(expected => window.probe.camera.position.toArray().every((value, i) =>
-  Math.abs(value - expected[i]) < .25), complexes[id].camera);
+  Math.abs(value - expected[i]) < 1e-6), complexes[id].camera);
 const pose = () => page.evaluate(() => [...window.probe.camera.position, ...window.probe.controls.target]);
+const cameraState = () => page.evaluate(() => [...window.probe.camera.position, ...window.probe.controls.target,
+  ...window.probe.camera.quaternion, window.probe.camera.zoom, window.probe.camera.fov]);
+const checkCamera = async expected => {
+  const actual = await cameraState();
+  assert.ok(expected.every((value, i) => Math.abs(value - actual[i]) < 1e-6), `Camera changed: ${expected} vs ${actual}`);
+};
 const stage = elapsed => wait(n => window.readGame().missions.at(-1)?.elapsed >= n, elapsed, 40_000);
 const offer = async () => (await read()).offers.find(offer => offer.massKg <= 10_450);
 const screenshot = async name => {
@@ -92,28 +113,185 @@ const screenshot = async name => {
   if (prefix) await page.screenshot({ path: prefix + '-' + name + '.png' });
 };
 
+async function checkV11(normalSave) {
+  await devButton('reset').click();
+  await panel.getByLabel('Unlimited funds').check();
+  await devButton('unlock-v11').click();
+  await panel.getByLabel('Instant transport').check();
+  await panel.getByLabel('Instant test preparation').check();
+  await panel.getByLabel('Next ground test only').selectOption('failure');
+  await togglePanel();
+  await tab('research');
+  await action('rd-tab', 'technology');
+  await page.getByLabel('Rocket generation').selectOption('falcon-9-v1-1');
+  await action('rd-tech', 'merlin_1d');
+  await page.locator('#new-rd-budget').fill('2');
+  await action('development-start', 'merlin_1d:reliability');
+  const development = (await read()).development[0];
+  const project = page.locator('#research-item-development-' + development.id);
+  assert.ok((await project.innerText()).includes('$2,000,000'));
+  await action('development-budget', development.id + ':5');
+  assert.equal((await read()).development[0].budget, 7_000_000);
+  await togglePanel();
+  await devButton('development-engineering').click();
+  await devButton('prototypes').click();
+  await devButton('transport').click();
+  await togglePanel();
+  assert.equal((await read()).development[0].phase, 'validation', JSON.stringify((await read()).development[0]));
+  await action('development-test', development.id);
+  const validation = (await read()).groundTests.at(-1);
+  assert.equal(validation.developmentId, development.id);
+  assert.equal(validation.result, 'failure');
+  await page.evaluate(() => window.advanceGame(32, 100));
+  assert.equal((await read()).development[0].cycles, 0);
+
+  await tab('research');
+  await action('rd-tab', 'technology');
+  await action('generation-archive', 'falcon-9-v1-1');
+  assert.match(await page.locator('#panel').innerText(), /Reactivate generation/);
+  await action('generation-archive', 'falcon-9-v1-1');
+  await tab('production');
+  await action('production-view', 'new');
+  await action('rocket', 'falcon-9-v1-1');
+  await togglePanel();
+  await devButton('production').click();
+  await devButton('transport').click();
+  await devButton('production').click();
+  await devButton('transport').click();
+  await panel.getByLabel('Next launch attempt only').selectOption('success');
+  await togglePanel();
+  // Free the original integration bay using the normal commercial launch flow.
+  await tab('contracts');
+  const opening = await offer();
+  await action('accept', opening.id);
+  await action('launch', opening.id);
+  await page.evaluate(() => { window.advanceGame(1.2, 100); window.advanceGame(61, 1); });
+  await page.evaluate(() => window.advanceGame(4, 100));
+  await togglePanel();
+  await panel.getByLabel('Ignore launch cooldown').check();
+  await panel.getByLabel('Next launch attempt only').selectOption('success');
+  await togglePanel();
+  await tab('missions');
+  const availableV11 = (await read()).fleet.find(vehicle => vehicle.type === 'falcon-9-v1-1');
+  assert.equal(availableV11.status, 'ready');
+  await action('test-flight', availableV11.id);
+  const flight = (await read()).missions.at(-1);
+  await page.getByLabel('Camera location').selectOption('coast');
+  await cameraAt('coast');
+  const coast = await cameraState();
+  await page.evaluate(() => window.advanceGame(1.21, 100));
+  await wait(id => window.probe.bodyType(id) === 'falcon-9-v1-1', flight.id);
+  const geometry = await page.evaluate(id => window.probe.vehicleGeometry(id), flight.id);
+  assert.ok(Math.abs(geometry.top - 68.4) < .02);
+  assert.ok(geometry.width >= 5.19);
+  await action('follow', flight.id);
+  await wait(id => window.probe.cameraMode().followId === id, flight.id);
+  await screenshot('v11-rollout');
+  await page.evaluate(() => window.advanceGame(9.5, 1));
+  await wait(() => window.probe.rocketPose().upright > .99999);
+  await screenshot('v11-erected');
+  await page.evaluate(() => window.advanceGame(25, 1));
+  await wait(() => window.probe.trackedY() > 47);
+  await screenshot('v11-upper-stage');
+  await page.evaluate(() => window.advanceGame(8, 1));
+  assert.equal(await page.evaluate(id => window.probe.payloadVisible(id), flight.id), false);
+  await page.evaluate(() => window.advanceGame(12, 1));
+  await wait(() => !window.probe.cameraMode().returning && !window.probe.cameraMode().follows);
+  await checkCamera(coast);
+  const finished = await read();
+  assert.equal(finished.flightTested['falcon-9-v1-1'], true);
+  assert.equal(finished.missions.at(-1).experience.reduction, .45);
+  await save();
+  await page.reload();
+  await ready();
+  assert.equal((await read()).missions.at(-1).experience.reduction, .45);
+  console.log('Falcon 9 v1.1: validation failure, project budget, archiving, production, 68.4m geometry, rollout, erection, staging, camera return and flight experience passed.');
+  assert.equal(await stored(saveKey), normalSave);
+}
+
 try {
   const served = await page.request.get(origin + '/');
   assert.equal(served.status(), 200);
-  assert.ok((await served.text()).includes('v' + version.replace('-', '')));
+  assert.ok((await served.text()).includes('v' + version.replace(/\.0-/, '')));
+  if (process.env.BROWSER_V04C_ONLY) {
+    await page.goto(base + '?dev=1');
+    await ready();
+    await tab('settings');
+    await page.getByLabel('Automatically track a new launch').uncheck();
+    await togglePanel();
+    await checkV11(null);
+  } else {
+    await checkRegression();
+  }
+  assert.deepEqual(errors, []);
+} catch (error) {
+  if (errors.length) console.error(errors);
+  throw error;
+} finally {
+  await browser.close();
+}
+
+async function checkRegression() {
   await page.goto(base);
   await ready();
   await speed(0);
   assert.equal(await panel.count(), 0);
-  assert.equal(await page.locator('.tabs button').count(), 8);
-  assert.equal(await page.evaluate(() => window.probe.facilityModels()), 13);
+  assert.equal(await page.locator('.tabs button').count(), 9);
+  assert.equal(await page.evaluate(() => window.probe.facilityModels()), 14);
   await tab('settings');
   for (const [quality, far] of [['medium', 6700], ['high', 9200], ['low', 4750]]) {
     await preset(quality);
     await wait(expected => window.probe.camera.far === expected, far);
   }
   await page.getByLabel('Mute launch audio').check();
+  const navigationCamera = await cameraState();
   for (const name of ['overview', 'contracts', 'inventory', 'fleet', 'facilities', 'missions', 'finances']) await tab(name);
+  await tab('research');
+  const managementWidth = async () => (await page.locator('.management').boundingBox()).width;
+  await wait(() => document.querySelector('.management').clientWidth > innerWidth * .7);
+  assert.equal(await page.locator('.rd-node svg').count(), 7);
+  assert.equal(await page.locator('.rd-tree-lines path').count(), 2);
+  assert.match(await page.locator('#panel').innerText(), /Merlin 1D Vacuum/);
+  assert.match(await page.locator('#panel').innerText(), /Under development/);
+  await wait(() => document.querySelector('.management').clientWidth > innerWidth * .738 && window.probe.camera.position.y < 4400);
+  await screenshot('research');
+  await page.getByLabel('Rocket generation').selectOption('falcon-9-v1');
+  assert.match(await page.locator('#panel').innerText(), /Merlin 1C Vacuum/);
+  assert.equal(await page.locator('.rd-status.qualified').count(), 8);
+  await page.getByLabel('Rocket generation').selectOption('falcon-9-v1-1');
+  const wide = await managementWidth();
+  await action('rd-width', '');
+  await wait(width => document.querySelector('.management').clientWidth < width / 2, wide);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await action('rd-width', '');
+  await wait(() => document.querySelector('.management').clientWidth > innerWidth * .7);
+  assert.equal(await page.locator('#panel').evaluate(el => el.scrollWidth > el.clientWidth), false);
+  assert.ok((await page.locator('#world canvas').boundingBox()).width > 250);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await action('rd-tab', 'testing');
+  assert.match(await page.locator('#panel').innerText(), /Merlin Test Stand/);
+  assert.match(await page.locator('#panel').innerText(), /Stage Test Stand/);
+  await action('jump', 'facilities:stage_test');
+  await checkCamera(navigationCamera);
+  await page.locator('.view-tools [data-action="panel"]').click();
+  await page.locator('.view-tools [data-action="panel"]').click();
+  await checkCamera(navigationCamera);
+  await action('focus-site', 'stage_test');
+  await wait(() => Math.abs(window.probe.controls.target.z - 1826) < .25);
+  await screenshot('stage-stand');
+  await action('facility-complex', 'range');
+  await action('jump', 'facilities:test_workshop');
+  await action('focus-site', 'test_workshop');
+  await wait(() => Math.abs(window.probe.controls.target.z - 1990) < .25);
+  await screenshot('research-center');
+  await page.getByLabel('Camera location').selectOption('coast');
+  await cameraAt('coast');
+  await screenshot('launch-aprons');
   await tab('facilities');
   await action('facility-complex', 'works');
   await action('jump', 'facilities:warehouse');
   await action('expand', 'warehouse');
-  await wait(() => window.probe.facilityModels() === 14);
+  await wait(() => window.probe.facilityModels() === 15);
   await screenshot('expansion');
   await tab('production');
   await action('production-view', 'new');
@@ -124,7 +302,15 @@ try {
   assert.match(await page.locator('#order-component').innerText(), /\$2,000,000/);
   await action('rocket', 'falcon-9-v1');
   const normalOrder = (await read()).orders[0].id;
+  await speed(100);
+  await page.locator('#priority-' + normalOrder).focus();
+  await page.evaluate(() => { window.heldPriority = document.activeElement; });
+  const initialTime = (await read()).minutes;
+  await wait(time => window.readGame().minutes > time + 1440, initialTime);
+  assert.equal(await page.evaluate(() => window.heldPriority === document.activeElement && window.heldPriority.isConnected), true);
   await page.locator('#priority-' + normalOrder).selectOption('high');
+  assert.equal((await read()).orders[0].priority, 'high');
+  await speed(0);
   await page.getByText('Component details', { exact: true }).click();
   assert.ok(await page.locator('#parts-' + normalOrder).evaluate(details => details.open));
   await tab('overview');
@@ -158,11 +344,139 @@ try {
   await togglePanel();
   await panel.getByLabel('Scenario', { exact: true }).selectOption('stress');
   await devButton('scenario').click();
-  assert.ok((await read()).expansions.some(site => site.road));
+  assert.ok((await read()).expansions.some(site => site.parentId === 'engine_research' && site.internal));
   await togglePanel();
   await page.getByLabel('Camera location').selectOption('range');
   await cameraAt('range');
+  await screenshot('test-complex');
   await togglePanel();
+  await devButton('reset').click();
+  await togglePanel();
+  await tab('research');
+  await action('rd-tab', 'technology');
+  for (const id of ['merlin_1d', 'first_stage_11', 'second_stage_11']) {
+    await action('rd-tech', id);
+    await action('rd-start', id);
+  }
+  await action('rd-tab', 'projects');
+  await speed(100);
+  await page.locator('#rd-project-detail-first_stage_11 > summary').click();
+  await page.locator('#rd-priority-first_stage_11').focus();
+  await page.evaluate(() => { window.heldPriority = document.activeElement; });
+  await wait(() => document.querySelector('[data-live="rd-project-first_stage_11"]').value > .004);
+  assert.equal(await page.evaluate(() => window.heldPriority === document.activeElement && window.heldPriority.isConnected), true);
+  await page.locator('#rd-priority-first_stage_11').selectOption('high');
+  assert.equal((await read()).research.first_stage_11.priority, 'high');
+  await speed(0);
+  await action('rd-toggle', 'second_stage_11');
+  assert.equal((await read()).research.second_stage_11.paused, true);
+  await action('rd-toggle', 'second_stage_11');
+  await page.locator('#research-item-first_stage_11 [data-value="facilities:structures_research"]').click();
+  await action('efficiency', 'structures_research');
+  assert.equal((await read()).efficiencies.structures_research, 1);
+  await togglePanel();
+  await devButton('research-advance').click();
+  assert.ok((await read()).research.merlin_1d.remaining < 105 * 1440 * .75);
+  await devButton('research-complete').click();
+  await togglePanel();
+  await tab('research');
+  await action('rd-tab', 'projects');
+  await action('rd-prototype', 'merlin_1d');
+  await action('rd-prototype', 'first_stage_11');
+  const proto = (await read()).orders.find(order => order.technology === 'first_stage_11');
+  assert.equal(proto.priority, 'high');
+  await action('jump', 'production:' + proto.id);
+  assert.match(await page.locator('#panel').innerText(), /Development component order/);
+  await togglePanel();
+  await devButton('prototypes').click();
+  const prototypes = await read();
+  assert.deepEqual(prototypes.transports.map(move => move.to), ['merlin_test', 'stage_test']);
+  await togglePanel();
+  await tab('research');
+  await action('rd-tab', 'testing');
+  await tab('inventory');
+  assert.match(await page.locator('#panel').innerText(), /Merlin 1D/);
+  await save();
+  await page.reload();
+  await ready();
+  assert.deepEqual((await read()).prototypes, prototypes.prototypes);
+  await togglePanel();
+  await devButton('transport').click();
+  await togglePanel();
+  await tab('research');
+  await action('rd-tab', 'testing');
+  assert.equal((await read()).prototypes[1].location, 'stage_test');
+  assert.match(await page.locator('#panel').innerText(), /Ignition test/);
+  await screenshot('testing');
+  await page.getByLabel('Camera location').selectOption('range');
+  await cameraAt('range');
+  const beforeGroundTest = await cameraState();
+  await togglePanel();
+  await panel.getByLabel('Instant test preparation').check();
+  await panel.getByLabel('Instant research').check();
+  await panel.getByLabel('Next ground test only').selectOption('success');
+  await togglePanel();
+  assert.ok((await page.locator('#panel').innerText()).includes('$50,000'));
+  await action('rd-test', 'merlin_1d');
+  const firstTest = (await read()).groundTests.at(-1);
+  assert.equal(firstTest.partId, prototypes.prototypes[0].id);
+  await checkCamera(beforeGroundTest);
+  await save();
+  await page.reload();
+  await ready();
+  assert.equal((await read()).groundTests.at(-1).id, firstTest.id);
+  await page.getByLabel('Camera location').selectOption('range');
+  await cameraAt('range');
+  const beforeWatch = await cameraState();
+  await tab('research');
+  await action('rd-tab', 'testing');
+  await action('watch-test', firstTest.id);
+  await wait(id => window.probe.cameraMode().followId === id, firstTest.id);
+  await wait(() => window.readGame().groundTests.at(-1).elapsed > .5);
+  await screenshot('ground-test');
+  await action('watch-test', firstTest.id);
+  await wait(() => !window.probe.cameraMode().returning);
+  await checkCamera(beforeWatch);
+  assert.equal((await read()).speed, 0);
+  await speed(100);
+  await page.evaluate(() => window.advanceGame(6));
+  await speed(0);
+  const result = page.locator('#rd-result-' + firstTest.id);
+  await result.locator('summary').click();
+  assert.match(await result.innerText(), /Success/);
+  assert.match(await result.innerText(), /Retained/);
+  for (const testType of ['shortFire', 'fullFire', 'fullFire']) {
+    await togglePanel();
+    await panel.getByLabel('Next ground test only').selectOption('success');
+    await togglePanel();
+    await action('rd-test', 'merlin_1d');
+    const test = (await read()).groundTests.at(-1);
+    assert.equal(test.type, testType);
+    assert.equal(test.partId, firstTest.partId);
+    await speed(100);
+    await page.evaluate(() => window.advanceGame(14));
+    await speed(0);
+  }
+  for (let extra = 0; extra < 2 && (await read()).research.merlin_1d.qualification < 100; extra++) {
+    await togglePanel();
+    await panel.getByLabel('Next ground test only').selectOption('success');
+    await togglePanel();
+    await action('rd-test', 'merlin_1d');
+    await speed(100);
+    await page.evaluate(() => window.advanceGame(14));
+    await speed(0);
+  }
+  await action('rd-tab', 'technology');
+  await action('rd-tech', 'merlin_1d');
+  assert.match(await page.locator('#panel').innerText(), /Qualification · 100%/);
+  assert.equal((await read()).revisions.merlin_1d.at(-1).maturity, 'qualified');
+  await tab('inventory');
+  await page.locator('#inventory-group-merlin_1d > summary').click();
+  assert.match(await page.locator('#inventory-item-prototype-' + firstTest.partId).innerText(), /Rev. 1 · Qualified hardware.*Available/s);
+  await togglePanel();
+  await screenshot('developer');
+  assert.equal(await stored(saveKey), normalSave);
+  console.log('Research: both trees, 1280px and 1440px width controls, stable selects, linked production and freight, reload, test preparation, prototype reuse, camera restoration and normal qualification passed.');
   await panel.getByLabel('Scenario', { exact: true }).selectOption('logistics');
   await devButton('scenario').click();
   await togglePanel();
@@ -198,6 +512,8 @@ try {
   await speed(0);
   await save();
   const inFlight = (await read()).missions[0];
+  assert.equal(inFlight.vehicleSerial, 1);
+  assert.equal(inFlight.vehicleRevision, 1);
   assert.ok(await stored(testSaveKey));
   await page.reload();
   await ready();
@@ -324,6 +640,66 @@ try {
   assert.equal((await read()).speed, 5);
   await speed(0);
   await togglePanel();
+  await panel.getByLabel('Scenario', { exact: true }).selectOption('launch');
+  await devButton('scenario').click();
+  await panel.getByLabel('Next launch attempt only').selectOption('success');
+  await togglePanel();
+  await tab('missions');
+  const testVehicle = (await read()).fleet.find(vehicle => vehicle.status === 'ready');
+  await action('test-flight', testVehicle.id);
+  const dedicated = (await read()).missions.at(-1);
+  assert.equal(dedicated.testFlight, true);
+  await page.evaluate(() => window.advanceGame(41.8, 100));
+  await action('follow', dedicated.id);
+  await wait(id => window.probe.cameraMode().followId === id, dedicated.id);
+  assert.equal(await page.evaluate(id => window.probe.payloadVisible(id), dedicated.id), false);
+  assert.match(await page.locator('#flight-hud').innerText(), /Flight test/i);
+  await page.evaluate(() => window.advanceGame(16));
+  await wait(() => window.readGame().missions.at(-1)?.status === 'complete');
+  await wait(() => !window.probe.cameraMode().follows && !window.probe.cameraMode().returning);
+  await speed(0);
+  await action('mission-view', 'history');
+  assert.match(await page.locator('#panel').innerText(), /Flight Test Completed/);
+  assert.equal(await page.locator('#panel .record-row').count(), 1);
+  assert.equal((await read()).ledger.filter(entry => entry.label.includes('payload delivery')).length, 0);
+  await tab('contracts');
+  assert.equal(await page.getByText('Past contracts', { exact: true }).count(), 0);
+  await togglePanel();
+  await panel.getByLabel('Scenario', { exact: true }).selectOption('launch');
+  await devButton('scenario').click();
+  await panel.getByLabel('Next launch attempt only').selectOption('abort');
+  await togglePanel();
+  await tab('contracts');
+  const retryOffer = await offer();
+  await action('accept', retryOffer.id);
+  await action('launch', retryOffer.id);
+  const retryVehicle = (await read()).missions.at(-1).vehicleId;
+  await page.evaluate(() => { window.advanceGame(1.2, 100); window.advanceGame(15, 1); });
+  const aborted = (await read()).missions.at(-1);
+  assert.equal(aborted.outcome, 'abort');
+  assert.equal(aborted.flight, undefined);
+  assert.equal((await read()).reputation, 98);
+  await action('mission-view', 'history');
+  assert.match(await page.locator('#panel').innerText(), /ATT-001.*Launch Abort/s);
+  await page.evaluate(() => window.advanceGame(.9, 100));
+  await togglePanel();
+  await panel.getByLabel('Next launch attempt only').selectOption('firstStructure');
+  await togglePanel();
+  await tab('contracts');
+  await action('launch', retryOffer.id);
+  assert.equal((await read()).missions.at(-1).vehicleId, retryVehicle);
+  await page.evaluate(() => { window.advanceGame(1.2, 100); window.advanceGame(28, 1); });
+  await wait(() => window.probe.visibleRockets() === 0 && window.readGame().missions.at(-1).status === 'active');
+  await screenshot('flight-failure');
+  await page.evaluate(() => window.advanceGame(2, 1));
+  await action('mission-view', 'history');
+  assert.match(await page.locator('#panel').innerText(), /II-001.*Mission Failure/s);
+  assert.equal(await page.locator('#panel .record-row').count(), 2);
+  assert.equal((await read()).reputation, 86);
+  assert.equal((await read()).ledger.filter(entry => entry.label.includes('payload delivery')).length, 0);
+  await togglePanel();
+  await checkV11(normalSave);
+  await togglePanel();
   await devButton('reset').click();
   await devButton('exit').click();
   await page.waitForURL(base);
@@ -339,11 +715,5 @@ try {
   await ready();
   assert.equal(await panel.count(), 0);
   assert.deepEqual([...assets].sort(), ['assets/terrain/aerial-sand.jpg', 'assets/terrain/forest-floor.jpg']);
-  assert.deepEqual(errors, []);
-  console.log('Test world: isolated saves, freight, countdown and ignition signals, 60s flight, camera return, payout, both launch menus and concurrent mission tracking passed.');
-} catch (error) {
-  if (errors.length) console.error(errors);
-  throw error;
-} finally {
-  await browser.close();
+  console.log('Test world: isolated saves, freight, 60s commercial flight, payout, both launch menus, concurrent tracking, payload-free flight test, abort and same-rocket retry, structural loss, reputation and flight history passed.');
 }

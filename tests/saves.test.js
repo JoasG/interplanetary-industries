@@ -7,6 +7,7 @@ import { decodeSave, encodeSave, localSaves, saveFiles, saveKey } from '../src/s
 import { acceptContract } from '../src/systems/contracts.js';
 import { expandFacility } from '../src/systems/facilities.js';
 import { activeMission, launch } from '../src/systems/missions.js';
+import { planExpansion } from '../src/worlds/expansion.js';
 import { orderRocket } from '../src/systems/orders.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,9 +76,10 @@ test('mid-launch and deployment saves progress exactly once', () => {
 test('construction order round-trips with exact identifiers, geometry and capital', async () => {
   const files = saveFiles(), game = createGame();
   assert.equal(expandFacility(game, 'engine'), '');
-  assert.equal(expandFacility(game, 'merlin_test'), '');
+  assert.equal(expandFacility(game, 'engine_research'), '');
+  game.expansions.push(planExpansion('merlin_test', game.expansions)); // Previously purchased stand.
   const json = files.export(game);
-  assert.equal(JSON.parse(json).version, 5);
+  assert.equal(JSON.parse(json).version, 10);
   assert.deepEqual(await files.import(new Blob([json])), game);
   await assert.rejects(files.import({ size: 5 * 1024 * 1024, text: () => assert.fail('Read oversized input') }), /too large/);
   const invalid = JSON.parse(json);

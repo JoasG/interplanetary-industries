@@ -1,18 +1,36 @@
 import { yearAt } from '../core/clock.js';
 import { customers, day, scenario } from '../data/scenario.js';
-import { vehicles } from '../data/vehicles.js';
+import { falcon, vehicles } from '../data/vehicles.js';
 import { developerEnabled } from './developer-options.js';
 import { post } from './economy.js';
+import { changeReputation, contractMultiplier } from './reputation.js';
+import { payloadCapacity, performanceLimit } from './revisions.js';
+import { installedParts } from './hardware.js';
+import { productionRevision } from './vehicle-identity.js';
 
-const random = state => {
+export const random = state => {
   state.rng = (Math.imul(1664525, state.rng) + 1013904223) >>> 0;
   return state.rng / 4294967296;
 };
 const between = (state, min, max) => min + Math.floor(random(state) * (max - min + 1));
 
-export function availableVehicles(state) {
+export function operationalVehicles(state) {
   return Object.values(vehicles).filter(vehicle =>
-    vehicle.availableFrom <= yearAt(state.minutes) && state.technologies.includes(vehicle.technology));
+    vehicle.availableFrom <= yearAt(state.minutes) && productionRevision(state, vehicle.id));
+}
+
+export function availableVehicles(state) {
+  return operationalVehicles(state).filter(vehicle => !state.archived.includes(vehicle.id));
+}
+
+export function installedPayload(state, vehicle) {
+  return vehicle.parts ? payloadCapacity(state, vehicle.type, installedParts(state, vehicle)) : vehicles[vehicle.type].maxPayloadKg;
+}
+
+export function contractBaseValue(massKg, variation = 0) {
+  const { base, payloadCoefficient, referenceKg, exponent, cap, increment } = scenario.contractPricing;
+  const price = base + payloadCoefficient * (massKg / referenceKg) ** exponent + variation;
+  return Math.min(cap, Math.round(price / increment) * increment);
 }
 
 export function fits(vehicle, contract) {
@@ -22,18 +40,21 @@ export function fits(vehicle, contract) {
 export function refreshOffers(state) {
   if (state.offers.length === scenario.offerCount && state.offers.every(offer => offer.expires > state.minutes)) return;
   state.offers = state.offers.filter(offer => offer.expires > state.minutes);
-  const catalog = availableVehicles(state);
-  const max = Math.max(...catalog.map(vehicle => vehicle.maxPayloadKg));
+  const catalog = operationalVehicles(state);
+  const max = Math.max(...catalog.map(vehicle => payloadCapacity(state, vehicle.id)));
+  const stretch = catalog.length > 1 ? Math.max(...catalog.map(vehicle =>
+    Math.round(vehicle.maxPayloadKg * (1 + Object.entries(vehicle.performanceWeights ?? {}).reduce((sum, [type, weight]) =>
+      sum + weight * performanceLimit(type), 0))))) :
+    max + scenario.heavyPayloadExtraKg;
   while (state.offers.length < scenario.offerCount) {
     const [client, name] = customers[between(state, 0, customers.length - 1)];
     const heavy = state.offers.some(offer => offer.massKg <= max) && random(state) < scenario.heavyOfferChance;
-    const massKg = heavy ? between(state, max + 1, max + scenario.heavyPayloadExtraKg) :
-      between(state, scenario.payloadMinKg, max);
-    const { base, perKg, variation, cap, increment } = scenario.contractPricing;
-    const price = base + massKg * perKg + between(state, 0, variation);
-    const award = Math.min(cap, Math.round(price / increment) * increment);
+    const establishedMarket = catalog.length === 1 || random(state) < .68;
+    const massKg = heavy && stretch > max ? between(state, max + 1, stretch) :
+      between(state, scenario.payloadMinKg, establishedMarket ? falcon.maxPayloadKg : max);
+    const award = Math.round(contractBaseValue(massKg, between(state, 0, scenario.contractPricing.variation)) * contractMultiplier(state));
     state.offers.push({
-      id: state.nextId++, client, name, massKg, award, year: yearAt(state.minutes), orbit: catalog[0].orbit,
+      id: state.nextId++, client, name, massKg, award, year: yearAt(state.minutes), orbit: falcon.orbit,
       expires: state.minutes + day * between(state, ...scenario.offerDays),
       window: day * between(state, ...scenario.deadlineDays),
     });
@@ -42,7 +63,11 @@ export function refreshOffers(state) {
 
 export function acceptanceReason(state, offer) {
   if (!offer || offer.expires <= state.minutes) return 'Offer has expired.';
-  return availableVehicles(state).some(vehicle => fits(vehicle, offer)) ? '' : 'Payload exceeds available vehicle capacity.';
+  return operationalVehicles(state).some(vehicle => fits({ ...vehicle, maxPayloadKg: payloadCapacity(state, vehicle.id) }, offer)) ||
+    state.fleet.some(vehicle => fits({ ...vehicles[vehicle.type], maxPayloadKg: installedPayload(state, vehicle) }, offer)) ||
+    state.orders.some(order => order.kind === 'rocket' && order.status !== 'cancelled' &&
+      fits({ ...vehicles[order.type], maxPayloadKg: order.payloadKg ?? vehicles[order.type].maxPayloadKg }, offer)) ?
+    '' : 'Payload exceeds available vehicle capacity.';
 }
 
 export const contractDeposit = award => Math.round(award * scenario.advanceRate);
@@ -68,6 +93,7 @@ export function expireContracts(state) {
       continue;
     }
     contract.status = 'expired';
+    changeReputation(state, 'expired');
     if (scenario.refundExpiredDeposit) post(state, `Contract ${contract.id} · expired advance`, -contract.deposit);
   }
   for (const vehicle of state.fleet) if (vehicle.contractId && state.contracts.some(contract =>

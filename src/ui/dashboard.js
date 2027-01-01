@@ -1,12 +1,16 @@
 import { calendar } from '../core/clock.js';
 import { facilities } from '../data/facilities.js';
-import { phaseAt, sequenceSeconds } from '../data/flight.js';
-import { scenario } from '../data/scenario.js';
+import { cues, sequenceSeconds } from '../data/flight.js';
+import { generations, groundTests } from '../data/research.js';
+import { day, scenario } from '../data/scenario.js';
 import { components, falcon, vehicles } from '../data/vehicles.js';
 import { activeMission, padAvailability } from '../systems/missions.js';
-import { componentQuote, orderProgress } from '../systems/orders.js';
+import { factoryAllocations } from '../systems/production.js';
+import { componentQuote, orderForecast, orderProgress } from '../systems/orders.js';
+import { forecastText } from './production-panel.js';
+import { updateResearchPanel } from './research-panel.js';
 import { usd } from './panel-elements.js';
-import { renderPanel, renderTelemetry, titles } from './panels.js';
+import { missionHistory, missionsPerPage, renderPanel, renderTelemetry, titles, visibleMissionPhase } from './panels.js';
 import { complexes, region } from '../worlds/earth-layout.js';
 
 const paths = {
@@ -32,10 +36,12 @@ export function createDashboard(actions, settings) {
   const followButton = document.querySelector('.view-tools [data-action="follow"]');
   for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
   let tab = 'overview', location = 'region', cinematic = false, panelHidden = false, highlighted = '', state;
-  let facilityComplex = '', productionView = 'active';
+  let facilityComplex = '', productionView = 'active', missionView = 'active', missionPage = 0, testVehicle;
+  let researchView = 'technology', generation = 'falcon-9-v1-1', technology = generations[generation].technologies[0], researchWide = true;
   let markup, live = new Map(), toastTimer, following = false, canRenderWorld = true, busy = false;
-  let component = Object.keys(components)[0], quantity = '1';
+  let component = Object.keys(components).find(id => !components[id].development), quantity = '1';
   const selection = new Map();
+  const groundSelection = new Map();
   const mapButtons = Object.fromEntries(Object.entries(complexes).map(([id, complex], i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -51,16 +57,17 @@ export function createDashboard(actions, settings) {
 
   function updateViewLabel() {
     const site = location === 'region' ? region : complexes[location];
-    write(get('site-title'), following ? (vehicles[state.missions.find(mission => mission.id === following)?.type] ?? falcon).name : site.name);
-    write(get('site-description'), following ? 'Mission tracking · Orbit and zoom' : site.description);
-    write(get('view-mode'), following ? 'MISSION TRACKING' : 'SITE VIEW');
+    const test = following && state.groundTests.find(item => item.id === following);
+    write(get('site-title'), test ? facilities[test.stand].name : following ? (vehicles[state.missions.find(mission => mission.id === following)?.type] ?? falcon).name : site.name);
+    write(get('site-description'), test ? groundTests[test.type].name + ' · Orbit and zoom' : following ? 'Mission tracking · Orbit and zoom' : site.description);
+    write(get('view-mode'), test ? 'TEST TRACKING' : following ? 'MISSION TRACKING' : 'SITE VIEW');
   }
 
   function moveCamera(id) {
     location = facilities[id]?.complex ?? id;
     if (location !== 'region') map.hidden = true;
     sites.value = location;
-    actions.focus(id);
+    actions.focus(facilities[id]?.location ?? id);
     updateViewLabel();
     if (state) render(state);
   }
@@ -78,6 +85,8 @@ export function createDashboard(actions, settings) {
     if (next === 'production' && tab !== next) productionView = 'active';
     tab = next;
     highlighted = facility;
+    game.classList.toggle('research-wide', next === 'research' && researchWide);
+    if (next === 'research' && facility) researchView = facility === 'testing' ? 'testing' : 'projects';
     for (const button of tabs) {
       if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
@@ -91,29 +100,40 @@ export function createDashboard(actions, settings) {
     if (!form) return;
     const { cost, days, reason } = componentQuote(state, component, Number(quantity));
     form.disabled = Boolean(reason);
-    write(form, cost === undefined ? 'Order components' : 'Order components · ' + usd(cost));
+    write(form, cost === undefined ? 'Order component' : 'Order component · ' + usd(cost));
     const invalidQuantity = 'Enter 1–' + scenario.maxComponentQuantity + ' components.';
-    write(get('component-quote'), cost === undefined ? invalidQuantity : reason || days + ' base bay-days per component.');
+    write(get('component-quote'), reason || (cost === undefined ? invalidQuantity : Number(days.toFixed(2)) + ' base bay-days per component.'));
   }
 
-  function showPanel() {
+  function showPanel(replace) {
     if (panelHidden || (tab === 'settings' && panel.dataset.activeTab === tab)) return;
+    const sameTab = panel.dataset.activeTab === tab;
+    // Native menus close when their select is detached. Live values are updated
+    // independently, and structural changes wait until the user leaves the control.
+    const focused = document.activeElement;
+    if (!replace && sameTab && panel.contains(focused) && ['SELECT', 'INPUT'].includes(focused.tagName)) return;
+    const next = renderPanel(tab, state, { highlighted, facilityComplex, productionView, researchView, generation, technology,
+      researchWide, following, canRenderWorld, settings, selection, missionView, missionPage, testVehicle, groundSelection });
     panel.dataset.activeTab = tab;
-    const next = renderPanel(tab, state, { highlighted, facilityComplex, productionView, following, canRenderWorld, settings, selection });
     if (next === markup) return;
     markup = next;
-    const focused = document.activeElement;
     const focusId = panel.contains(focused) ? focused.id : '';
     const focusAction = panel.contains(focused) ? focused.dataset.action : '';
     const focusValue = focusAction ? focused.dataset.value : '';
     const details = new Map([...panel.querySelectorAll('details[id]')].map(item => [item.id, item.open]));
+    const scrollTop = panel.scrollTop;
+    const budgetInputs = new Map([...panel.querySelectorAll('input[id*="rd-budget"], input[id^="development-budget-"]')].map(input => [input.id, input.value]));
     panel.innerHTML = markup;
+    for (const [id, value] of budgetInputs) if (get(id)) get(id).value = value;
     live = new Map([...panel.querySelectorAll('[data-live]')].map(element => [element.dataset.live, element]));
     if (get('component-type')) {
-      get('component-type').value = component;
+      const select = get('component-type');
+      if (![...select.options].some(option => option.value === component)) component = select.options[0]?.value;
+      select.value = component;
       get('component-quantity').value = quantity;
     }
     for (const [id, open] of details) if (get(id)) get(id).open = open;
+    panel.scrollTop = scrollTop;
     if (focusId) get(focusId)?.focus({ preventScroll: true });
     else if (focusAction) [...panel.querySelectorAll('[data-action]')].find(element =>
       element.dataset.action === focusAction && element.dataset.value === focusValue)?.focus({ preventScroll: true });
@@ -125,9 +145,9 @@ export function createDashboard(actions, settings) {
     write(live.get(key + '-text'), text);
   }
 
-  function render(next) {
+  function render(next, replace = false) {
     state = next;
-    showPanel();
+    showPanel(replace);
     if (tab === 'production' && !panelHidden) quoteComponent();
     const clock = calendar(state.minutes);
     write(get('date'), clock.date);
@@ -148,26 +168,43 @@ export function createDashboard(actions, settings) {
     get('view-status').classList.toggle('busy', Boolean(mission && location === 'coast'));
     write(get('pad-status'), status);
 
-    if (tab === 'production' && !panelHidden) for (const order of state.orders) {
-      const fraction = orderProgress(state, order);
-      progress(`order-${order.id}`, fraction, `${Math.floor(fraction * 100)}%`);
+    if (tab === 'production' && !panelHidden && productionView === 'active') {
+      const allocations = factoryAllocations(state);
+      for (const order of state.orders) {
+        const fraction = orderProgress(state, order);
+        progress(`order-${order.id}`, fraction, `${Math.floor(fraction * 100)}%`);
+        write(live.get(`estimate-${order.id}`), forecastText(orderForecast(state, order, allocations)));
+      }
     }
+    if (tab === 'research' && !panelHidden) updateResearchPanel(state, { researchView, technology }, progress,
+      (key, value) => write(live.get(key), value));
     if (tab === 'inventory' && !panelHidden) for (const move of state.transports) {
       progress(`cargo-${move.id}`, move.elapsed / move.duration, `${Math.ceil(move.duration - move.elapsed)}s`);
     }
     const followed = state.missions.find(item => item.id === following && item.status === 'active');
-    hud.hidden = !followed;
+    const watched = following && state.groundTests.find(test => test.id === following && test.phase === 'running');
+    hud.hidden = !followed && !watched;
     if (followed) hud.innerHTML = renderTelemetry(followed);
+    if (watched) hud.textContent = groundTests[watched.type].name + ' · Test in progress';
+    for (const preparing of state.missions.filter(item => item.status === 'preparing')) {
+      write(live.get(`prepare-${preparing.id}`), `${Math.ceil((preparing.prepareUntil - state.minutes) / day)} game days remaining`);
+    }
     for (const active of state.missions.filter(item => item.status === 'active')) {
       const key = `mission-${active.id}`;
-      progress(key, active.elapsed / sequenceSeconds, `${Math.ceil(sequenceSeconds - active.elapsed)}s`);
-      const phase = phaseAt(active.elapsed);
+      const total = active.testFlight ? cues.deployment : sequenceSeconds;
+      progress(key, active.elapsed / total, `${Math.ceil(total - active.elapsed)}s`);
+      const phase = visibleMissionPhase(active);
       write(live.get(key + '-phase'), phase.id === 'countdown' ?
         `T−${Math.ceil(phase.end - active.elapsed)} · ${phase.label}` : phase.label);
     }
   }
 
   function jumpTo(next, id = '') {
+    if (next === 'missions' && id) {
+      const index = missionHistory(state).findIndex(mission => mission.id === Number(id));
+      missionView = index < 0 ? 'active' : 'history';
+      missionPage = index < 0 ? 0 : Math.floor(index / missionsPerPage);
+    }
     selectTab(next, id);
     if (next === 'production') {
       productionView = id === 'new' ? 'new' : 'active';
@@ -175,6 +212,10 @@ export function createDashboard(actions, settings) {
     }
     const item = get(`${next}-item-${id}`);
     if (item) {
+      const group = item.closest('details');
+      if (group) group.open = true;
+      const details = item.querySelector('details');
+      if (details && next === 'missions') details.open = true;
       item.scrollIntoView({ block: 'nearest' });
       item.focus({ preventScroll: true });
     }
@@ -205,7 +246,7 @@ export function createDashboard(actions, settings) {
     const { action, value } = button.dataset;
     if (!action || busy) return;
     event.preventDefault();
-    if (action === 'home') { selectTab('overview'); moveCamera('region'); return; }
+    if (action === 'home') { selectTab('overview'); return; }
     if (action === 'open') { selectTab(value); return; }
     if (action === 'jump') { jumpTo(...value.split(':')); return; }
     if (action === 'facility-complex') {
@@ -215,6 +256,26 @@ export function createDashboard(actions, settings) {
       render(state);
       return;
     }
+    if (action === 'rd-width') {
+      researchWide = !researchWide;
+      game.classList.toggle('research-wide', researchWide);
+      render(state, true);
+      return;
+    }
+    if (action === 'rd-tab' || action === 'rd-tech') {
+      if (action === 'rd-tab') { researchView = value; panel.scrollTop = 0; }
+      else technology = value;
+      render(state, true);
+      return;
+    }
+    if (action === 'mission-view' || action === 'mission-page') {
+      if (action === 'mission-view') { missionView = value; missionPage = 0; }
+      else missionPage = Number(value);
+      panel.scrollTop = 0;
+      render(state, true);
+      return;
+    }
+    if (action === 'watch-test') { actions.follow(following === Number(value) ? false : Number(value)); return; }
     if (action === 'production-view') { productionView = value; panel.scrollTop = 0; render(state); return; }
     if (action === 'overview') { moveCamera('region'); return; }
     if (action === 'map-focus') { moveCamera(value); return; }
@@ -243,6 +304,9 @@ export function createDashboard(actions, settings) {
     try {
       if (action === 'component') await actions.component(component, Number(quantity));
       else if (action === 'launch') await actions.launch(value, Number(get('vehicle-' + value)?.value) || undefined);
+      else if (action === 'development-start') await actions[action](value, get('new-rd-budget')?.value);
+      else if (action === 'development-budget') await actions[action](value, get('development-budget-' + value)?.value);
+      else if (action === 'rd-test') await actions[action](value, button.closest('.card')?.querySelector('[data-ground-type]')?.value);
       else await actions[action]?.(value);
     } catch (error) {
       flash(error.message, true);
@@ -263,21 +327,33 @@ export function createDashboard(actions, settings) {
   });
   panel.addEventListener('input', event => {
     const { id, value, checked, dataset } = event.target;
-    if (dataset.priority || dataset.reserve) {
+    if (dataset.priority || dataset.reserve || dataset.rdPriority || dataset.developmentPriority) {
       try {
         if (dataset.priority) actions.priority(Number(dataset.priority), value);
+        else if (dataset.developmentPriority) actions.developmentPriority(Number(dataset.developmentPriority), value);
+        else if (dataset.rdPriority) actions.researchPriority(dataset.rdPriority, value);
         else actions.reserve(Number(dataset.reserve), Number(value) || undefined);
       } catch (error) {
         flash(error.message, true);
         render(state);
       }
     }
-    if (dataset.contractVehicle) selection.set(Number(dataset.contractVehicle), Number(value));
+    if (id === 'rd-generation') {
+      generation = value;
+      technology = generations[generation].technologies[0];
+      render(state, true);
+    }
+    if (dataset.groundType) { groundSelection.set(dataset.groundType, value); render(state, true); }
+    if (dataset.contractVehicle) { selection.set(Number(dataset.contractVehicle), Number(value)); render(state, true); }
+    if (id === 'test-vehicle') { testVehicle = Number(value); render(state, true); }
     if (id === 'component-type') { component = value; quoteComponent(); }
     if (id === 'component-quantity') { quantity = value; quoteComponent(); }
     if (id === 'quality') actions.preference(id, value);
     if (id === 'volume') actions.preference(id, Number(value));
     if (id === 'muted' || id === 'autoTrack') actions.preference(id, checked);
+  });
+  panel.addEventListener('focusout', event => {
+    if (['SELECT', 'INPUT'].includes(event.target.tagName)) queueMicrotask(() => { if (state) render(state); });
   });
   document.addEventListener('keydown', event => {
     if (event.repeat || event.defaultPrevented || document.querySelector('dialog[open]')) return;
@@ -304,14 +380,23 @@ export function createDashboard(actions, settings) {
   selectTab('overview');
   return {
     render, flash, selectTab, jumpTo, moveCamera,
-    resetSelection() { selection.clear(); },
+    resetSelection() {
+      selection.clear();
+      groundSelection.clear();
+      missionView = 'active';
+      missionPage = 0;
+      testVehicle = undefined;
+      researchView = 'technology';
+      generation = 'falcon-9-v1-1';
+      technology = generations[generation].technologies[0];
+    },
     setMap(points) {
       map.hidden = !points;
       if (!points) return;
       for (const [id, point] of Object.entries(points)) {
         const button = mapButtons[id];
         button.hidden = !point.visible || point.x < 3 || point.x > 97 || point.y < 8 || point.y > 88;
-        button.style.left = `${point.x}%`;
+        button.style.left = `clamp(76px, ${point.x}%, calc(100% - 76px))`;
         button.style.top = `${point.y}%`;
       }
     },

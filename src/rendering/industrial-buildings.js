@@ -187,3 +187,24 @@ export function serviceWing(g,m,site) {
     if(form==='forming'||form==='bay') glazing(g,m,0,front+.12,w*.86,h-.82,1.1);
   }
 }
+
+export function researchCenter(g, m) {
+  // High-bay laboratories share a central glazed analysis and circulation block.
+  box(g, m.concrete, 30, .32, 20, 0, .06, 0);
+  shed(g, m, -9.1, -1.35, 10.8, 15.9, 6.4, 1.1, m.enamel);
+  shed(g, m, 9.1, -.65, 10.8, 17.3, 6.8, .9, m.silver);
+  box(g, m.slab, 8.6, 8.75, 16.4, 0, 4.45, -.25);
+  box(g, m.roof, 9.05, .28, 17, 0, 8.88, -.25);
+  glazing(g, m, 0, 8.02, 7.7, 6.22, 2.5);
+  glazing(g, m, 0, -8.51, 7.5, 6.2, 1.9);
+  box(g, m.glass, 2.4, 2.55, .16, 0, 1.49, 8.18);
+  box(g, m.steel, 5, .19, 2.12, 0, 3.04, 8.85);
+  shutter(g, m, -9.1, 6.7, 4.9, 4.25);
+  shutter(g, m, 9.1, 8.1, 5.1, 4.6);
+  glazing(g, m, -9.1, 6.73, 7.9, 5.2, .95);
+  glazing(g, m, 9.1, 8.12, 7.9, 5.65, .95);
+  airHandler(g, m, 0, 9, -2.8);
+  sign(g, m, 'RESEARCH  /  RD–01', 0, 7.96, 8.16);
+  label(g, 'PROPULSION', { width: 5.7, height: .88, x: -9.1, y: 6, z: 6.81, background: '#253e46' });
+  label(g, 'STRUCTURES', { width: 5.7, height: .88, x: 9.1, y: 6.43, z: 8.18, background: '#253e46' });
+}

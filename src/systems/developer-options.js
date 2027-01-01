@@ -3,8 +3,11 @@ export const developerOptions = {
   refillRockets: 'Auto-refill rockets',
   refillComponents: 'Auto-refill components',
   instantProduction: 'Instant production',
+  instantResearch: 'Instant research',
+  instantPreparation: 'Instant test preparation',
+  instantPrototypes: 'Instant prototype production',
   instantTransport: 'Instant transport',
-  ignoreLaunchCooldown: 'Ignore launch cooldown (reserved for a future cooldown)',
+  ignoreLaunchCooldown: 'Ignore launch cooldown',
   renewContracts: 'Auto-renew contracts',
 };
 
@@ -26,4 +29,22 @@ export function developerSettings(state) {
 
 export function requireDeveloperWorld(state) {
   if (!overrides.has(state)) throw new Error('This action requires a developer test world.');
+}
+
+const nextOutcomes = new WeakMap();
+
+export function forceNext(state, kind, value) {
+  requireDeveloperWorld(state);
+  nextOutcomes.set(state, { ...nextOutcomes.get(state), [kind]: value });
+}
+
+export function forcedOutcome(state, kind) {
+  return nextOutcomes.get(state)?.[kind];
+}
+
+export function consumeOutcome(state, kind) {
+  const options = nextOutcomes.get(state);
+  const outcome = options?.[kind];
+  if (options) delete options[kind];
+  return outcome;
 }

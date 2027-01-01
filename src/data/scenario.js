@@ -21,8 +21,8 @@ export const scenario = {
   heavyOfferChance: .15,
   payloadMinKg: 550,
   heavyPayloadExtraKg: 3600,
-  contractPricing: { base: 43_000_000, perKg: 1850, variation: 2_400_000, cap: 65_000_000, increment: 10_000 },
-  transportSeconds: { engine: 4, structures: 4, vehicle: 9 },
+  contractPricing: { base: 47_000_000, payloadCoefficient: 17_000_000, referenceKg: 10_450, exponent: 1.6, variation: 2_400_000, cap: 80_000_000, increment: 10_000 },
+  transportSeconds: { engine: 4, structures: 4, vehicle: 9, prototype: 12 },
   maxComponentQuantity: 100,
 };
 

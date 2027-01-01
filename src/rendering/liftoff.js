@@ -81,7 +81,7 @@ export function makeLiftoff(scene, rocket) {
   return {
     resize(height) { smoke.material.uniforms.viewport.value = height; },
 
-    update(elapsed, vapor, time, maxParticles, plumeY, rail) {
+    update(elapsed, vapor, time, maxParticles, plumeY, rail, shutdown = false) {
       const seconds = elapsed === null ? null : elapsed - cues.liftoff;
       const preIgnition = seconds !== null && seconds >= -.75;
       const main = preIgnition && elapsed < cues.meco + .35;
@@ -94,7 +94,7 @@ export function makeLiftoff(scene, rocket) {
       if (key === stamp) return;
       stamp = key;
       vent.set(rail.to[0] + 1.85, rail.deckY + 32, rail.to[1]);
-      plume.visible = strength > .001;
+      plume.visible = !shutdown && strength > .001;
       const exhaustSmoke = preIgnition && elapsed < cues.meco + 9;
       smoke.visible = exhaustSmoke || vapor > .02;
       if (plume.visible) {

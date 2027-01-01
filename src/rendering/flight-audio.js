@@ -1,4 +1,5 @@
 import { cues } from '../data/flight.js';
+import { missionFailures } from '../systems/reliability.js';
 
 // Original sound effects synthesized in Web Audio. Audio starts after a user gesture.
 export function flightAudio() {
@@ -42,17 +43,20 @@ export function flightAudio() {
       muted = silent;
       if (output) output.gain.setTargetAtTime(muted ? 0 : volume, context.currentTime, .05);
     },
-    update(mission) {
+    update(mission, groundLevel = 0) {
       if (!context) return;
-      const age = mission?.elapsed ?? -Infinity;
+      const failure = missionFailures[mission?.cause];
+      const stopped = mission?.outcome === 'abort' && mission.elapsed >= cues.liftoff - 1 ||
+        failure && mission.elapsed >= failure.time;
+      const age = stopped ? -Infinity : mission?.elapsed ?? -Infinity;
       const t = age - cues.liftoff;
       const approach = Math.min(1, Math.max(0, (t + .75) / 1.65));
       const firstStage = age < cues.meco ? approach * (.23 + .66 * Math.exp(-Math.max(t, 0) / 9)) : 0;
       const secondStage = age < cues.seco ? .33 * Math.min(1, Math.max(0, age - cues.ignition)) : 0;
       const loading = age >= cues.fueling && age < cues.liftoff ? .045 : 0;
       const now = context.currentTime;
-      const low = Math.round((firstStage + .55 * secondStage + loading) * 100) / 100;
-      const mid = Math.round((.32 * firstStage + secondStage + .28 * loading) * 100) / 100;
+      const low = Math.round(Math.max(groundLevel * .57, firstStage + .55 * secondStage + loading) * 100) / 100;
+      const mid = Math.round(Math.max(groundLevel * .44, .32 * firstStage + secondStage + .28 * loading) * 100) / 100;
       if (low !== lastRumble) rumble.gain.setTargetAtTime(low, now, .16);
       if (mid !== lastExhaust) exhaust.gain.setTargetAtTime(mid, now, .11);
       lastRumble = low;

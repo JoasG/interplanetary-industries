@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 const docks = {
   engine: 'dock-engine', structures: 'dock-structures', assembly: 'dock-assembly-front', hif: 'dock-hif',
+  merlin_test: 'dock-test-stand', stage_test: 'dock-stage-stand',
 };
 
 export function cargoRoute(from, to) {
@@ -45,11 +46,11 @@ export function cargoRenderer(scene, m, surfaceHeight) {
   const routes = new Map(), active = new Map();
   const point = new THREE.Vector3(), tangent = new THREE.Vector3();
   const models = new Map();
-  function model(kind, count) {
-    const key = `${kind}:${count}`;
+  function model(kind, count, stretched = false) {
+    const key = `${kind}:${count}:${stretched}`;
     if (models.has(key)) return models.get(key).clone();
     const group = new THREE.Group();
-    const length = { engine: 8, fairing: 14, second: 18, first: 37, vehicle: 50 }[kind];
+    const length = { engine: 8, fairing: 14, second: 18, first: stretched ? 48 : 37, vehicle: stretched ? 73 : 50 }[kind];
     const cab = length / 2 - 1.5;
     box(group, m.steel, 3.2, .5, length, 0, .9, 0);
     box(group, m.silver, 2.65, 2.2, 2.6, 0, 1.95, cab);
@@ -88,8 +89,8 @@ export function cargoRenderer(scene, m, surfaceHeight) {
         const group = new THREE.Group();
         const loads = kind === 'engine' ?
           Array.from({ length: Math.ceil(count / 6) }, (_, i) => model(kind, Math.min(6, count - i * 6))) :
-          move.vehicleId ? [model(kind, 1)] :
-          move.items.flatMap(item => Array.from({ length: item.count }, () => model(components[item.type].cargo, 1)));
+          move.vehicleId ? [model(kind, 1, move.vehicleType === 'falcon-9-v1-1')] :
+          move.items.flatMap(item => Array.from({ length: item.count }, () => model(components[item.type].cargo, 1, item.type === 'first_stage_11')));
         for (const load of loads) group.add(load);
         scene.add(group);
         active.set(key, { group, loads, path: routes.get(route), elapsed: -1 });

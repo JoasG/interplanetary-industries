@@ -66,7 +66,7 @@ test('scenarios are repeatable with realistic resources and independent settings
   assert.equal(logistics.transports.length, 2);
   assert.ok(logistics.transports.every(move => move.elapsed === 0 && move.duration === scenario.transportSeconds[move.from]));
   const stress = createTestWorld('stress');
-  assert.ok(stress.expansions.some(site => site.road));
+  assert.ok(stress.expansions.some(site => site.parentId === 'engine_research' && site.internal));
   assert.ok(stress.orders.length >= fleetCapacity(stress));
   const stock = inventory(stress);
   assert.ok(stock.used + stock.booked <= stock.limit);

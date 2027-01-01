@@ -1,3 +1,5 @@
+import { researchDepartments } from './research.js';
+
 // Capacities include factory bays, warehouse storage bays and HIF integration positions.
 export const facilities = {
   engine: { name: 'Engine Factory', code: 'ENG-01', kind: 'hall', complex: 'works', width: 65, depth: 35, height: 11,
@@ -22,10 +24,17 @@ export const facilities = {
   merlin_test: { name: 'Merlin Test Stand', code: 'ETS-01', kind: 'stand', complex: 'range', width: 20, depth: 15, height: 13,
     capacity: 1, unit: 'test positions', bufferM: 100,
     upgrade: { name: 'Detached Merlin stand', width: 20, depth: 15, cost: 6_500_000, gain: 1 } },
-  test_workshop: { name: 'Test Workshop', code: 'TW-01', kind: 'hall', complex: 'range', width: 30, depth: 20, height: 7,
+  test_workshop: { name: 'Research & Development Center', legacyName: 'Test Workshop', code: 'RD-01', kind: 'research', complex: 'range', width: 30, depth: 20, height: 9,
     capacity: 1, unit: 'service bays', upgrade: { name: 'Workshop annex', width: 21, depth: 20, dx: -1, cost: 2_000_000, gain: 1 } },
+  stage_test: { name: 'Stage Test Stand', code: 'STS-01', kind: 'stage-stand', complex: 'range',
+    width: 54, depth: 44, height: 39, capacity: 1, unit: 'test positions', bufferM: 90,
+    upgrade: { name: 'Detached stage stand', width: 54, depth: 44, gain: 1 } },
   test_tanks: { name: 'Test Propellant Storage', code: 'TPS-01', kind: 'tanks', complex: 'range', width: 25, depth: 20, height: 6,
     capacity: 2, unit: 'storage vessels', upgrade: { name: 'Test storage extension', width: 25, depth: 15, dz: 1, cost: 2_200_000, gain: 1 } },
-  test_control: { name: 'Test Control Center', code: 'TCC-01', kind: 'office', complex: 'range', width: 15, depth: 10, height: 4.5,
+  test_control: { name: 'Test Control & Service Center', legacyName: 'Test Control Center', code: 'TCC-01', kind: 'office', complex: 'range', width: 15, depth: 10, height: 4.5,
     capacity: 1, unit: 'control rooms', upgrade: { name: 'Control annex', width: 14, depth: 10, dx: -1, cost: 1_400_000, gain: 1 } },
+  ...Object.fromEntries(Object.entries(researchDepartments).map(([id, department]) => [id, {
+    name: department.name, complex: 'range', kind: 'department', unit: 'research capacity',
+    capacity: department.capacity, upgrade: department.expansion, location: 'test_workshop',
+  }])),
 };

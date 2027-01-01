@@ -1,4 +1,4 @@
-import { productionHall, campusOffice, serviceWing } from './industrial-buildings.js';
+import { productionHall, campusOffice, researchCenter, serviceWing } from './industrial-buildings.js';
 import * as THREE from 'three';
 import { facilities } from '../data/facilities.js';
 import { asRoadCurve, earthLayout, railForPad } from '../worlds/earth-layout.js';
@@ -193,6 +193,45 @@ function testStand(group, m, site) {
   branding(group, 'MERLIN', 5.1, 0, 10.69, .342);
 }
 
+function stageStand(group, m) {
+  // An open vertical restraint frame, service decks and flame trench fit a full stage.
+  box(group, m.slab, 21, .92, 21, 0, .59, -4.4);
+  box(group, m.dark, 8.8, .18, 19, 0, 1.11, 1.3);
+  for (const x of [-5.7, 5.7]) {
+    box(group, m.concrete, 2.05, 2.15, 20, x, 1.22, -.8);
+    box(group, m.yellow, .14, .06, 16, x * .87, 2.31, .75);
+    for (const z of [-10.1, -.8]) {
+      box(group, m.slab, 3.6, 1.05, 3.4, x, 1.25, z);
+      box(group, m.steel, .62, 36, .62, x, 19, z);
+    }
+    for (const level of [3, 11, 19, 27]) {
+      member(group, m.steel, [x, level, -10.1], [x, level + 8, -.8], .25);
+      member(group, m.silver, [x, level, -.8], [x, level + 8, -10.1], .23);
+      box(group, m.steel, .41, .32, 10.1, x, level, -5.45);
+    }
+    for (const level of [11, 22, 33]) {
+      box(group, m.steel, 2.75, .3, 9.4, x * 1.2, level, -5.45);
+      guardrail(group, m, x * 1.2, level + .17, -.83, 2.75);
+    }
+    cylinder(group, m.pipe, .23, .23, 24, x * 1.44, 13, -9.7, 10);
+    member(group, m.pipe, [x * 1.44, 25, -9.7], [x * .55, 25, -7.2], .23, true);
+    for (const z of [11.4, 15.9]) box(group, m.concrete, 3.7, 1.9, 2.5, x * 1.43, 1, z);
+  }
+  for (const level of [12, 23, 35]) {
+    box(group, m.steel, 12, .48, 1.2, 0, level, -10.1);
+    guardrail(group, m, 0, level + .27, -9.45, 11.6);
+  }
+  box(group, m.hazard, 14.8, .94, 1.18, 0, 36.5, -.8);
+  box(group, m.steel, .7, .61, 8.4, 0, 35.8, -5);
+  box(group, m.yellow, .62, .72, .62, 0, 34.9, -4.7);
+  box(group, m.slab, 9.1, .38, 6, 15.5, .23, -10.8);
+  box(group, m.enamel, 8.2, 3.2, 4.8, 15.5, 1.97, -10.8);
+  box(group, m.steel, 8.7, .24, 5.4, 15.5, 3.68, -10.8);
+  lamp(group, m, 19, 11);
+  lamp(group, m, -18, 12);
+  branding(group, 'STS–01', 7.5, 0, 34.45, -.05);
+}
+
 function model(parent, m, site) {
   const baseId = site.parentId ?? site.id;
   const info = facilities[baseId];
@@ -200,15 +239,18 @@ function model(parent, m, site) {
   group.position.set(site.x, site.y, site.z);
   group.userData.facility = baseId;
   parent.add(group);
-  if (site.form && !['bulk','cryo','stand','pad'].includes(site.form)) serviceWing(group,m,site);
+  if (site.form && !['bulk','cryo','stand','stage-stand','pad'].includes(site.form)) serviceWing(group,m,site);
   else if (info.kind === 'hall') productionHall(group, m, site, baseId);
   else if (info.kind === 'office') campusOffice(group, m, site, baseId);
+  else if (info.kind === 'research') researchCenter(group, m);
+  else if (info.kind === 'stage-stand') stageStand(group, m);
   else if (info.kind === 'pad') launchPad(group, m);
   else if (info.kind === 'stand') testStand(group, m, site);
   else if (info.kind === 'tanks') {
     const gain = site.parentId ? info.upgrade.gain : info.capacity;
     tankFarm(group, m, site, info, site.depth > 27 && gain > 2 ? gain - 2 : gain);
   }
+  if (baseId === 'test_control' && !site.parentId) branding(group, 'TEST OPERATIONS', 7.2, 0, 2.17, site.depth / 2 + .17);
   bake(group);
   return group;
 }
@@ -232,12 +274,15 @@ function pavedAprons(scene, m) {
   surface([[886,865],[969,866],[970,832],[985,833],[987,872],[971,896],[904,898],[872,889],[853,879],[854,870]], prod);
   surface([[764,858],[805,858],[818,851],[839,853],[836,867],[811,883],[770,883],[762,877]], prod);
   surface([[810,915],[840,915],[862,921],[868,930],[818,933],[809,928]], prod);
-  const coast=earthLayout.hif.y;
+  // Keep the concrete above the crowned asphalt and the rail-side aggregate on its own level.
+  const coast=earthLayout.hif.y + .09;
   surface([[2047,818],[2121,815],[2146,811],[2169,835],[2167,845],[2140,834],[2064,840],[2047,832]],coast);
-  surface([[2116,796],[2205,790],[2205,811],[2177,815],[2146,815],[2116,817]],coast,m.gravel);
+  surface([[2116,796],[2205,790],[2205,811],[2177,815],[2146,815],[2116,817]],coast - .075,m.gravel);
   surface([[2180,832],[2220,824],[2258,833],[2254,842],[2191,849]],coast);
   surface([[2194,887],[2247,890],[2249,903],[2237,910],[2195,911],[2170,904]],coast);
   surface([[2076,877],[2104,877],[2135,884],[2134,894],[2080,897]],coast);
+  const stage = earthLayout.stage_test;
+  surface([[681,1814],[695,1807],[722,1808],[728,1827],[721,1846],[708,1855],[697,1855],[681,1837]], stage.y + .09);
   const test=earthLayout.test_workshop.y;
   surface([[774,1999],[811,1999],[832,1989],[850,1984],[853,1994],[818,2012],[783,2014]],test);
   surface([[770,2018],[795,2016],[819,2012],[816,2022],[789,2032],[772,2030]],test);

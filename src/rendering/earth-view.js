@@ -4,6 +4,7 @@ import { haze, makeAtmosphere, sunDirection } from './atmosphere.js';
 import { cargoRenderer } from './cargo.js';
 import { makeTerrain, makeVegetation } from './earth-terrain.js';
 import { createLaunchView } from './launch-view.js';
+import { createTestView } from './test-view.js';
 import { makeMaterials } from './model-tools.js';
 import { buildSpaceport } from './spaceport.js';
 import { complexes, earthLayout } from '../worlds/earth-layout.js';
@@ -32,7 +33,7 @@ function locationFrame(id, xz) {
   if (site) {
     const { x, z, y } = site;
     const spread = Math.max(.68, Math.hypot(site.width ?? 22, site.depth ?? 14) / 88);
-    const yFocus = id === 'pad1' ? 13 : id === 'te' ? 4 : Math.min(7, facilities[id].height * .38);
+    const yFocus = id === 'stage_test' ? 18 : id === 'pad1' ? 13 : id === 'te' ? 4 : Math.min(7, facilities[id].height * .38);
     return {
       position: new THREE.Vector3(x + 54 * spread, y + 29 * spread, z + 64 * spread),
       target: new THREE.Vector3(x, y + yFocus, z),
@@ -83,13 +84,14 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
   const ground = new THREE.Group();
   scene.add(ground);
   const atmosphere = makeAtmosphere(scene, ground);
-  let needsRender = true;
+  let needsRender = true, needsResize = true;
   const surfaceHeight = makeTerrain(ground, () => { needsRender = true; });
   const updateVegetation = makeVegetation(ground);
   const materials = makeMaterials();
   const spaceport = buildSpaceport(ground, materials, surfaceHeight);
   const syncCargo = cargoRenderer(ground, materials, surfaceHeight);
   const launchView = createLaunchView(scene, ground, materials, spaceport.setDoor, element.clientHeight * renderer.getPixelRatio() * 1.10);
+  const testView = createTestView(scene, materials);
   let preset = graphicsPresets[initialQuality] ?? graphicsPresets[defaultGraphicsPreset];
   let follows = false, snapshot = null, returning = null, transition = null, pointerStart = null;
   let followId, shadowRadius = 0, shadowEnabled = false;
@@ -104,15 +106,16 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     const { clientWidth: width, clientHeight: height } = element;
     if (!width || !height) return;
     const device = window.devicePixelRatio || 1;
-    renderer.setPixelRatio(Math.min(device * preset.renderScale, preset.maxPixelRatio));
+    const ratio = Math.min(device * preset.renderScale, preset.maxPixelRatio);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     launchView.resize(height * renderer.getPixelRatio() * 1.10);
-    if (regionFramed && !follows && !returning) transition = regionFrame(expansions, camera.aspect);
     needsRender = true;
   }
-  new ResizeObserver(resize).observe(element);
+  // Resize and draw in the same frame so a panel transition never presents a cleared canvas.
+  new ResizeObserver(() => { needsResize = true; }).observe(element);
 
   function setQuality(quality) {
     if (!Object.hasOwn(graphicsPresets, quality)) return;
@@ -125,11 +128,11 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     }
     sun.shadow.needsUpdate = true;
     updateVegetation(preset, expansions);
-    resize();
+    needsResize = true;
   }
 
   function setFollow(id) {
-    const body = id && launchView.bodyForMission(id);
+    const body = id && (launchView.bodyForMission(id) ?? testView.bodyForTest(id));
     if (id && !body || id === followId || (!id && !follows)) return false;
     const wasFollowing = follows;
     follows = Boolean(id);
@@ -191,7 +194,7 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     selectedView = id;
     regionFramed = id === 'region';
     const lastPose = launchView.transporterPose();
-    transition = regionFramed ? regionFrame(expansions, camera.aspect) : locationFrame(id,
+    transition = regionFramed ? regionFrame(expansions, camera.aspect, camera.fov) : locationFrame(id,
       lastPose && { x: lastPose.x, z: lastPose.z, y: groundHeight(lastPose.x, lastPose.z) });
     needsRender = true;
   }
@@ -248,18 +251,25 @@ export function createEarthView(element, onSelect, onFollowChange, initialQualit
     focus,
     setFollow,
     setQuality,
+    testAudio: () => testView.nearbySound(camera.position),
 
     render(state, seconds) {
+      if (needsResize) {
+        needsResize = false;
+        resize();
+      }
       if (state.expansions !== expansions) {
         expansions = state.expansions;
         spaceport.sync(expansions);
         updateVegetation(preset, expansions);
-        if (regionFramed && !returning) transition = regionFrame(expansions, camera.aspect);
         sun.shadow.needsUpdate = needsRender = true;
       }
       if (syncCargo(state.transports)) needsRender = true;
-      const { moved, needsRender: flightChanged, tracking } = launchView.render(state, seconds, preset.effects, followId);
-      if (flightChanged) needsRender = true;
+      const flight = launchView.render(state, seconds, preset.effects, followId);
+      const groundTest = testView.render(state, followId);
+      const tracking = flight.tracking ?? groundTest.tracking;
+      const moved = flight.moved || groundTest.changed;
+      if (flight.needsRender || groundTest.changed) needsRender = true;
       if (follows && !tracking) setFollow(false);
       if (tracking) {
         camera.position.add(delta.subVectors(tracking.center, controls.target));

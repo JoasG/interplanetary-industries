@@ -34,15 +34,17 @@ export function ascentOrientation(time, rail, target) {
 export function launchPose(mission, rail = launchRail) {
   const elapsed = mission?.elapsed ?? 0;
   const visible = Boolean(mission);
+  const longVehicle = mission?.type === 'falcon-9-v1-1';
   const railProgress = smoothstep(elapsed, 0, cues.erection);
   const tilt = lerp(horizontal, 0, smoothstep(elapsed, cues.erection, cues.fueling));
   const arm = tilt - .25 * smoothstep(elapsed, cues.countdown + 1, cues.liftoff);
   const vapor = smoothstep(elapsed, cues.fueling, cues.countdown) * (1 - smoothstep(elapsed, cues.liftoff, cues.liftoff + .5));
-  const door = smoothstep(elapsed, 0, .6) * (1 - smoothstep(railProgress, .52, .83));
+  // The longer fairing reaches the portal before rollout starts.
+  const door = (longVehicle ? 1 : smoothstep(elapsed, 0, .6)) * (1 - smoothstep(railProgress, .52, .83));
   return {
     visible, railProgress, tilt, arm, vapor, door,
     x: lerp(rail.from[0], rail.to[0], railProgress),
     z: lerp(rail.from[1], rail.to[1], railProgress),
-    y: rail.deckY, yaw: railYaw(rail),
+    y: rail.deckY + (longVehicle ? -.68 * Math.sin(tilt) : 0), deckY: rail.deckY, yaw: railYaw(rail),
   };
 }

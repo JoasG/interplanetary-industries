@@ -13,8 +13,8 @@ export const complexes = {
     center: [2150, 850], camera: [1982, 110, 1087], target: [2165, 9, 826],
   },
   range: {
-    name: 'Test Complex', description: 'Palmetto Engine Range · Merlin facilities',
-    center: [850, 2050], camera: [1090, 103, 2260], target: [853, 6, 2039],
+    name: 'Test Complex', description: 'Palmetto Range · research and propulsion testing',
+    center: [850, 2050], camera: [1060, 186, 2180], target: [819, 9, 1996],
   },
 };
 
@@ -22,7 +22,7 @@ const placements = {
   engine: [792.5, 787.5], structures: [911, 751], assembly: [930, 852],
   warehouse: [785, 850], admin: [826, 908],
   pad1: [2232.5, 802.5], hif: [2085, 805], launch_tanks: [2222.5, 882.5], launch_control: [2090, 872.5],
-  merlin_test: [930, 2047.5], test_workshop: [795, 1990], test_tanks: [898, 2170], test_control: [782.5, 2035],
+  stage_test: [704, 1826], merlin_test: [930, 2047.5], test_workshop: [795, 1990], test_tanks: [898, 2170], test_control: [782.5, 2035],
 };
 const grades = { works: 4.4, coast: 3.9, range: 4.25 };
 export const earthLayout = Object.fromEntries(Object.entries(placements).map(([id, [x, z]]) => {
@@ -89,6 +89,7 @@ export const regionRoads = [
   roadEdge('range-mid', [rangeYard, rangeStorage]),
   roadEdge('dock-workshop', [rangeTop, [828, 1994], [811, 2006]]),
   roadEdge('dock-test-control', [rangeYard, [811, 2017], [784, 2021]]),
+  roadEdge('dock-stage-stand', [rangeTop, [829, 1955], [780, 1934], [735, 1905], [704, 1853]], 8),
   roadEdge('dock-test-stand', [rangeYard, [890, 2021], [930, 2031]]),
   roadEdge('dock-test-storage', [rangeStorage, [871, 2100], [875, 2144], [889, 2155]]),
 ];

@@ -5,6 +5,8 @@ import { groundHeight } from './earth-surface.js';
 
 const start = Object.values(earthLayout);
 const infrastructureClearance = 1.8;
+const detachedStageSites = [[1266, 2405], [1420, 2576], [651, 2310]];
+const detached = kind => ['stand', 'stage-stand'].includes(kind);
 const detachedStandSites = [[1160, 2157], [947, 2350], [1266, 2405], [651, 2310], [1420, 2576], [605, 1991], [1160, 1870]];
 // Each physical reservation is relative to the original facility. Dimensions
 // include the apron, so later construction also clears the loading face.
@@ -103,29 +105,30 @@ function nextExpansion(parentId, expansions, count) {
   const facility = facilities[parentId];
   const upgrade = facility.upgrade;
   if (!upgrade) return null;
-  const base = earthLayout[parentId];
+  const base = earthLayout[facility.location ?? parentId];
   const id = parentId + '-annex-' + (count + 1);
   const design = growth[parentId]?.[count];
   const internal = {id, parentId, complex:base.complex, x:base.x, z:base.z, y:base.y, width:0, depth:0, internal:true, name:internalNames[parentId]};
-  if (facility.kind !== 'stand' && !design) return internal;
+  if (facility.kind === 'department') return { ...internal, name: upgrade.name };
+  if (!detached(facility.kind) && !design) return internal;
   const occupied = [...start, ...expansions.filter(site => !site.internal)];
   const roads = [...baseRoadSamples, ...expansions.filter(site => site.road).map(site =>
     ({ width: site.road.width, points: samples(asRoadCurve(site.road)) }))];
-  const options = facility.kind === 'stand' ? detachedStandSites : [[base.x + design[1], base.z + design[2]]];
+  const options = facility.kind === 'stage-stand' ? detachedStageSites : facility.kind === 'stand' ? detachedStandSites : [[base.x + design[1], base.z + design[2]]];
   for (const [x, z] of options) {
     const site = {
       id, parentId, complex:base.complex, x, z, width:design?.[3] ?? upgrade.width,
       depth:design?.[4] ?? upgrade.depth, form:design?.[5] ?? facility.kind, name:design?.[0] ?? upgrade.name,
-      y:['pad', 'stand'].includes(facility.kind) ? groundHeight(x,z) : base.y,
+      y:(facility.kind === 'pad' || detached(facility.kind)) ? groundHeight(x,z) : base.y,
     };
     if (!eligible(site, occupied, roads)) continue;
-    if (facility.kind === 'stand') {
+    if (detached(facility.kind)) {
       site.road = connectStand(site, [...occupied, site], expansions);
       if (!site.road) continue;
     }
     return site;
   }
-  return facility.kind === 'stand' ? null : internal;
+  return detached(facility.kind) ? null : internal;
 }
 
 function builtStep(site) {
@@ -133,6 +136,8 @@ function builtStep(site) {
 }
 
 function physicalSteps(id) {
+  if (facilities[id].kind === 'department') return [0];
+  if (facilities[id].kind === 'stage-stand') return [0];
   if (facilities[id].kind === 'stand') return detachedStandSites.map((_, step) => step);
   return (growth[id] ?? []).flatMap((design, step) => design ? [step] : []);
 }
@@ -141,7 +146,7 @@ export function planExpansion(id, expansions) {
   for (const [level, step] of physicalSteps(id).entries()) {
     if (expansions.some(site => site.parentId === id && builtStep(site) === step)) continue;
     const site = nextExpansion(id, expansions, step);
-    if (site && !site.internal) return { ...site, ...expansionTerms(id, level) };
+    if (site && (!site.internal || facilities[id].kind === 'department')) return { ...site, ...expansionTerms(id, level) };
   }
   return null;
 }
@@ -164,7 +169,7 @@ export function restoreExpansions(order) {
       if (!facilities[id].upgrade.gain) return null;
       sites.push({ ...site, legacy: true, gain: facilities[id].upgrade.gain, monthly: 65_000 });
     } else {
-      if (level < 0 || site.internal) return null;
+      if (level < 0 || (site.internal && facilities[id].kind !== 'department')) return null;
       sites.push({ ...site, ...expansionTerms(id, level) });
     }
   }

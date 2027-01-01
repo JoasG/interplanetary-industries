@@ -9,17 +9,17 @@ import { buildRoad, buildTransport } from '../src/rendering/transport.js';
 import { acceptContract } from '../src/systems/contracts.js';
 import { expandFacility, expansionQuote } from '../src/systems/facilities.js';
 import { activeMission, launch } from '../src/systems/missions.js';
-import { asRoadCurve, complexes, earthLayout, launchRail, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
+import { asRoadCurve, complexes, earthLayout, launchRail, railForPad, roadCurves, roadNetwork } from '../src/worlds/earth-layout.js';
 import { coastX, groundHeight } from '../src/worlds/earth-surface.js';
-import { expansionRecord, footprintDistance, footprintsOverlap, planExpansion } from '../src/worlds/expansion.js';
+import { expansionRecord, footprintDistance, footprintsOverlap, planExpansion, restoreExpansions } from '../src/worlds/expansion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, MeshBasicMaterial, PerspectiveCamera, Quaternion, Texture, TextureLoader, Vector3 } from 'three';
+import { Euler, Group, MeshBasicMaterial, PerspectiveCamera, Quaternion, Texture, TextureLoader, Vector3 } from 'three';
 
-test('the start master plan has 13 fixed assets, one transporter and the specified distances', () => {
+test('the start master plan has 14 fixed assets, one transporter and the specified distances', () => {
   const { pad1, hif, merlin_test, test_control } = earthLayout;
-  assert.equal(Object.keys(earthLayout).length, 13);
-  assert.equal(Object.keys(facilities).length, 14);
+  assert.equal(Object.keys(earthLayout).length, 14);
+  assert.equal(Object.keys(facilities).length, 17);
   assert.equal(facilities.te.kind, 'mobile');
   assert.equal(complexes.coast.center[0] - complexes.works.center[0], 1300);
   assert.equal(complexes.range.center[1] - complexes.works.center[1], 1200);
@@ -27,6 +27,11 @@ test('the start master plan has 13 fixed assets, one transporter and the specifi
   assert.ok(coastX(pad1.z) > pad1.x);
   assert.equal(groundHeight(pad1.x, pad1.z), pad1.y);
   assert.ok(footprintDistance(test_control, merlin_test.x, merlin_test.z) >= facilities.merlin_test.bufferM);
+  const stage = earthLayout.stage_test;
+  assert.ok(Math.hypot(stage.x - merlin_test.x, stage.z - merlin_test.z) >= facilities.stage_test.bufferM + facilities.merlin_test.bufferM);
+  for (const id of ['test_control', 'test_workshop', 'test_tanks']) {
+    assert.ok(footprintDistance(earthLayout[id], stage.x, stage.z) >= facilities.stage_test.bufferM);
+  }
 });
 
 test('the road graph is connected and its pavement clears every building footprint', () => {
@@ -115,8 +120,7 @@ test('the launch vehicle travels east, erects, and clears the strongback before 
   assert.ok(countdown.arm < 0);
 });
 
-test('mature campuses keep paid capacity while physical growth stays within the authored reservations', async () => {
-  const {restoreExpansions} = await import('../src/worlds/expansion.js');
+test('mature campuses keep paid capacity while physical growth stays within the authored reservations', () => {
   const sites = [], occupied = Object.values(earthLayout);
   const state=createGame();
   state.cash=1e10;
@@ -134,14 +138,14 @@ test('mature campuses keep paid capacity while physical growth stays within the 
       occupied.push(site);
     }
   }
-  assert.ok(sites.every(site => !site.internal));
-  assert.ok(sites.filter(site=>site.form==='stand').length>=5);
+  assert.ok(sites.filter(site => site.internal).every(site => facilities[site.parentId].kind === 'department'));
+  assert.equal(expansionQuote(state, 'merlin_test').site, undefined);
   assert.deepEqual(restoreExpansions(sites.map(expansionRecord)),sites);
   assert.equal(restoreExpansions(Array(201).fill('engine')).length,201);
 });
 
 test('cargo routes connect each factory and the HIF on existing roads', () => {
-  for (const [from, to] of [['engine', 'assembly'], ['structures', 'assembly'], ['assembly', 'hif']]) {
+  for (const [from, to] of [['engine', 'assembly'], ['structures', 'assembly'], ['assembly', 'hif'], ['engine', 'merlin_test'], ['structures', 'stage_test']]) {
     const path = cargoRoute(from, to);
     assert.ok(path.length > 1);
     for (let i = 1; i < path.length; i++) {
@@ -160,8 +164,9 @@ test('pavement covers shared nodes and stays above the rendered ground at base a
   const roadGroups = scene.children.slice(0, roadCurves.length);
   const state = createGame();
   state.cash = 1_000_000_000;
-  while (!expandFacility(state, 'merlin_test')) {
-    roadGroups.push(buildRoad(scene, materials, height, asRoadCurve(state.expansions.at(-1).road)));
+  for (let site = planExpansion('merlin_test', state.expansions); site; site = planExpansion('merlin_test', state.expansions)) {
+    state.expansions.push(site);
+    roadGroups.push(buildRoad(scene, materials, height, asRoadCurve(site.road)));
   }
   const caps = new Set();
   for (const group of roadGroups) for (const piece of group.children) {
@@ -193,5 +198,27 @@ test('the first five seconds of ascent are vertical and pitch follows the veloci
     const tangent = ascent(time + .001).sub(ascent(time - .001)).normalize();
     const axis = new Vector3(0, 1, 0).applyQuaternion(ascentOrientation(time, launchRail, new Quaternion()));
     assert.ok(tangent.dot(axis) > .99999, `Attitude at T+${time}`);
+  }
+});
+
+test('v1.1 clears the HIF portal and the terrain on both rollout routes', () => {
+  const type = 'falcon-9-v1-1';
+  const detail = [[.1, 0], [1.65, 1.83], [20, 1.83], [45.25, 1.83], [57.75, 1.83],
+    [60, 2.6], [63, 2.6], [66, 1.5], [68.4, 0]];
+  assert.equal(launchPose({ type, elapsed: 0 }).door, 1);
+  assert.equal(launchPose({ type, elapsed: 5 }).door, 0);
+  assert.equal(launchPose({ type: 'falcon-9-v1', elapsed: 0 }).door, 0);
+  for (const rail of [launchRail, railForPad(planExpansion('pad1', []))]) {
+    for (let elapsed = 0; elapsed <= 9; elapsed += .05) {
+      const pose = launchPose({ type, elapsed }, rail);
+      const rotation = new Quaternion().setFromEuler(new Euler(pose.tilt, pose.yaw, 0, 'YXZ'));
+      for (const [height, radius] of detail) {
+        for (const angle of [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]) {
+          const point = new Vector3(radius * Math.sin(angle), height, -radius * Math.cos(angle))
+            .applyQuaternion(rotation).add(new Vector3(pose.x, pose.y, pose.z));
+          assert.ok(point.y > groundHeight(point.x, point.z), 'Vehicle envelope intersects terrain at ' + elapsed);
+        }
+      }
+    }
   }
 });

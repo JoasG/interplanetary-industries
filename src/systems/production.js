@@ -1,18 +1,27 @@
+import { makeVehicle } from './vehicle-identity.js';
 import { day } from '../data/scenario.js';
 import { efficiency } from '../data/upgrades.js';
 import { components, vehicles } from '../data/vehicles.js';
+import { completeRetrofits, startAssemblyRetrofits } from './retrofits.js';
+import { makePart } from './hardware.js';
+import { componentTerms } from './revisions.js';
 import { post } from './economy.js';
 import { capacity } from './facilities.js';
 import { inventory, stockAdd, storageUnits } from './inventory.js';
-import { claimStock, dispatchParts, dispatchReadyVehicles, fleetCapacity, fleetOccupied } from './logistics.js';
+import { allocatePart, claimStock, dispatchParts, dispatchPrototype, dispatchReadyVehicles, fleetCapacity, fleetOccupied } from './logistics.js';
 
 export const priorities = { low: 1, normal: 2, high: 4 };
 const weight = order => priorities[order.priority];
+export function weightedJobs(jobs) {
+  const totalWeight = jobs.reduce((sum, job) => sum + weight(job), 0);
+  return jobs.map(job => [job, weight(job) / totalWeight]);
+}
+
 const byPriority = (a, b) => weight(b) - weight(a) || a.id - b.id;
 
 export function factoryAllocations(state) {
   const groups = new Map();
-  for (const order of state.orders) for (const line of order.lines) {
+  for (const order of [...state.orders, ...state.retrofits]) for (const line of order.lines) {
     if (!line.work.length) continue;
     const { facility } = components[line.type];
     if (!groups.has(facility)) groups.set(facility, new Map());
@@ -21,12 +30,12 @@ export function factoryAllocations(state) {
     jobs.get(order).push(line);
   }
   return [...groups].flatMap(([facility, jobs]) => {
-    const weights = [...jobs.keys()].reduce((sum, order) => sum + weight(order), 0);
-    return [...jobs].map(([order, lines]) => ({
-      order, lines, facility, share: weight(order) / weights,
-      rate: capacity(state, facility) * weight(order) / weights / efficiency(state, facility),
-      units: lines.reduce((sum, line) => sum + line.work.length, 0),
-    }));
+    const throughput = capacity(state, facility) / efficiency(state, facility);
+    return weightedJobs([...jobs.keys()]).map(([order, share]) => {
+      const lines = jobs.get(order);
+      return { order, lines, facility, share, rate: throughput * share,
+        units: lines.reduce((sum, line) => sum + line.work.length, 0) };
+    });
   });
 }
 
@@ -38,7 +47,7 @@ export function advanceFabrication(allocations, minutes) {
 
 export function productionTime(state, allocations = factoryAllocations(state)) {
   let next = Infinity;
-  for (const order of state.orders) next = Math.min(next, order.endsAt ?? Infinity);
+  for (const order of [...state.orders, ...state.retrofits]) next = Math.min(next, order.endsAt ?? Infinity);
   for (const { lines, rate, units } of allocations) {
     const remaining = Math.min(...lines.flatMap(line => line.work));
     next = Math.min(next, state.minutes + remaining * units / rate);
@@ -57,19 +66,28 @@ function finishFabrication(state) {
       const { facility } = components[line.type];
       if (order.kind === 'rocket' && order.status !== 'cancelled') {
         if (!batches.has(facility)) batches.set(facility, []);
-        batches.get(facility).push({ type: line.type, count: finished });
+        const partIds = Array.from({ length: finished }, () => {
+          const part = makePart(state, line.type, componentTerms(state, line.type, line.revision ?? 1), facility);
+          allocatePart(order, part);
+          return part.id;
+        });
+        batches.get(facility).push({ type: line.type, count: finished, partIds });
+      } else if (order.kind === 'prototype') {
+        for (let i = 0; i < finished; i++) dispatchPrototype(state, order, facility);
       } else {
-        stockAdd(state, line.type, facility, finished);
+        if (line.revision) {
+          for (let i = 0; i < finished; i++) makePart(state, line.type, componentTerms(state, line.type, line.revision), facility);
+        } else stockAdd(state, line.type, facility, finished);
       }
     }
     for (const [from, items] of batches) dispatchParts(state, order, from, items);
-    if (order.kind === 'component' && order.lines[0].done === order.lines[0].total) order.status = 'complete';
+    if (order.kind !== 'rocket' && order.lines[0].done === order.lines[0].total) order.status = 'complete';
     if (order.endsAt <= state.minutes) {
       const contractId = order.contractId !== undefined &&
         state.contracts.some(item => item.id === order.contractId && item.status === 'accepted') &&
         !state.fleet.some(item => item.contractId === order.contractId) ? order.contractId : undefined;
-      state.fleet.push({ id: state.nextId++, type: order.type, orderId: order.id,
-        ...(contractId === undefined ? {} : { contractId }), status: 'assembled' });
+      state.fleet.push({ ...makeVehicle(state, order.type, 'assembled', order.revision, order.parts, order.lines), orderId: order.id,
+        ...(contractId === undefined ? {} : { contractId }) });
       delete order.endsAt;
       order.status = 'complete';
     }
@@ -78,20 +96,22 @@ function finishFabrication(state) {
 
 export function settleProduction(state) {
   finishFabrication(state);
+  completeRetrofits(state);
   const orders = state.orders.filter(order => order.status === 'queued' || order.status === 'producing');
   orders.sort(byPriority);
   const rockets = orders.filter(order => order.kind === 'rocket');
-  if (Object.keys(state.stock).length) for (const order of rockets) {
+  for (const order of rockets.filter(order => order.status !== 'assembling')) {
     const credit = claimStock(state, order);
     if (credit) post(state, `Order #${order.id} · stock reuse credit`, credit);
   }
   const active = state.orders.filter(order => order.endsAt !== undefined);
+  const retrofitSlots = startAssemblyRetrofits(state, active.length);
   let slots = fleetCapacity(state) - fleetOccupied(state);
   for (const order of rockets) {
     const { assembly } = vehicles[order.type];
     if (slots <= 0) break;
     if (active.filter(item => vehicles[item.type].assembly.facility === assembly.facility).length >=
-        capacity(state, assembly.facility) || !order.lines.every(line => line.delivered === line.total)) continue;
+        capacity(state, assembly.facility) - retrofitSlots || !order.lines.every(line => line.delivered === line.total)) continue;
     order.status = 'assembling';
     order.assemblyStartedAt = state.minutes;
     order.endsAt = state.minutes + day * assembly.days * efficiency(state, assembly.facility);
@@ -115,14 +135,14 @@ export function settleProduction(state) {
     for (const line of order.lines) {
       const { facility, days, units } = components[line.type];
       if (!line.queued || running.has(facility)) continue;
-      if (order.kind === 'component') {
+      if (order.kind !== 'rocket') {
         if (units > free) continue;
         free -= units;
         order.status = 'producing';
       }
       running.add(facility);
       line.queued--;
-      line.work.push(day * days);
+      line.work.push(day * (line.bayDays ?? order.bayDays ?? days));
     }
   }
 

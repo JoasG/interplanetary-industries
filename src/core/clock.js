@@ -11,6 +11,11 @@ export const dateAt = minutes => new Date(epoch + Math.floor(minutes) * 60_000);
 export const monthKey = minutes => dateAt(minutes).toISOString().slice(0, 7);
 export const yearAt = minutes => dateAt(minutes).getUTCFullYear();
 
+export function monthStart(minutes) {
+  const date = dateAt(minutes);
+  return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) - epoch) / 60_000;
+}
+
 export function nextMonth(minutes) {
   const date = dateAt(minutes);
   return (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - epoch) / 60_000;
